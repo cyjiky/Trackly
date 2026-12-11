@@ -8,7 +8,6 @@ app = FastAPI()
 app.include_router(
     api_router, 
     prefix=settings.api.prefix
-
 )
 
 @app.get('/')
@@ -19,6 +18,6 @@ if __name__ == '__main__':
     uvicorn.run(
         'main:app',
         host=settings.run.host,
-        port=settings.port, 
+        port=settings.run.port, 
         reload=True
     )
