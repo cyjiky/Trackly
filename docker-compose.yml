@@ -8,7 +8,8 @@ services:
     ports:
       - "${APP_PORT:-8000}:8000"
     environment:
-      APP_CONFIG_URL: "postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg:5432/${POSTGRES_DB}"
+      APP_CONFIG__DB__URL: "postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg:5432/${POSTGRES_DB}"
+      APP_CONFIG__DB__ECHO: ${APP_CONFIG__DB__ECHO:-0}
     depends_on:
       pg:
         condition: service_healthy

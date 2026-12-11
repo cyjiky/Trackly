@@ -31,6 +31,32 @@ poetry run uvicorn main:app --reload
 
 Swagger UI: http://127.0.0.1:8000/docs
 
+
+### Environment variables
+
+Copy [.env.example](../.env.example) to `.env` before running the project
+
+App settings are loaded from `.env` via [core/config.py](../core/config.py):
+
+- Prefix: `APP_CONFIG__`
+- Nested delimiter: `__`
+- Case insensitive (`case_sensitive=False`)
+- Unknown variables are ignored (`extra='ignore'`)
+
+Naming format: `APP_CONFIG__SECTION__FIELD`
+
+```env
+# settings.db.url
+APP_CONFIG__DB__URL="postgresql+asyncpg://user:password@localhost:5432/trackly"
+
+# settings.db.echo (1 or 0)
+APP_CONFIG__DB__ECHO=1
+
+# settings.run.port
+APP_CONFIG__RUN__PORT=8000
+```
+
+
 ### Docs
 
 - [Poetry](https://python-poetry.org/docs/)
