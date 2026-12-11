@@ -41,12 +41,12 @@ App settings are loaded from `.env` via [core/config.py](../core/config.py):
 - Prefix: `APP_CONFIG__`
 - Nested delimiter: `__`
 - Case insensitive (`case_sensitive=False`)
-- Unknown variables are ignored (`extra='ignore'`)
+- Unknown variables are ignored (`extra='ignore'`), so `POSTGRES_*` and `PGADMIN_*` for Docker can stay in the same `.env`
 
 Naming format: `APP_CONFIG__SECTION__FIELD`
 
 ```env
-# settings.db.url
+# settings.db.url (use localhost locally, pg inside Docker)
 APP_CONFIG__DB__URL="postgresql+asyncpg://user:password@localhost:5432/trackly"
 
 # settings.db.echo (1 or 0)
@@ -56,6 +56,28 @@ APP_CONFIG__DB__ECHO=1
 APP_CONFIG__RUN__PORT=8000
 ```
 
+### Project structure
+
+```text
+Trackly/
+├── api/
+│   ├── dtos/          # Pydantic schemas
+│   └── routes/        # FastAPI routers
+├── core/
+│   ├── models/        # SQLAlchemy models, base.py, db_helper.py
+│   └── config.py      # App and DB settings
+├── docs/
+│   ├── diagram
+│   ├── README-DEV
+│   └── README
+├── .env.example
+├── Containerfile
+├── docker-compose.yml
+├── main.py
+├── poetry.lock
+├── pyproject.toml
+└── README.md
+```
 
 ### Docs
 
