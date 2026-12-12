@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 from sqlalchemy import (
     ARRAY,
@@ -13,6 +13,8 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from utils import utc_now
 
 from .base import Base
 from .mixins import (
@@ -103,7 +105,7 @@ class HabitCompletions(Base, IntIdMixin):
     )
     local_timestamp: Mapped[date] = mapped_column(Date, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(
-        default=lambda: datetime.now(timezone.utc),
+        default=utc_now,
         server_default=func.now(),
         nullable=True,
     )
