@@ -1,20 +1,11 @@
-"""
-From: 
-    https://github.com/mahenzon/FastAPI-base-app/blob/master/fastapi-application/core/models/mixins/created_at.py
-"""
 from datetime import datetime, timezone
 
 from sqlalchemy import func
 from sqlalchemy.orm import Mapped, mapped_column
 
-
-def get_current_dt() -> datetime:
-    dt = datetime.now(tz=timezone.utc)
-    return dt.replace(microsecond=0, tzinfo=None)
-
-
 class CreatedAtMixin:
     created_at: Mapped[datetime] = mapped_column(
-        default=get_current_dt,
+        default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
+        nullable=False
     )
