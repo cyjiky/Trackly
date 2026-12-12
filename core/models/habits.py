@@ -86,3 +86,41 @@ class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
         passive_deletes=True,
     )
 
+
+class HabitCompletions(Base, IntIdMixin):
+    __tablename__ = "habit_completions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('COMPLETED', 'SKIPPED', 'MISSED', 'PARTIALLY_COMPLETED')",
+            name="habit_completions_status_check",
+        ),
+    )
+
+    habit_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("habits.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    local_timestamp: Mapped[datetime] = mapped_column(nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=True,
+    )
+    actual_value: Mapped[int | None] = mapped_column(
+        SMALLINT,
+        nullable=True,
+    )
+    note: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    status: Mapped[str] = mapped_column(
+        VARCHAR(256),
+        default="COMPLETED",
+        server_default=text("'COMPLETED'"),
+        nullable=False,
+    )
+
+    habit: Mapped["Habits"] = relationship(
+        "Habits",
+        back_populates="completions",
+    )
+
