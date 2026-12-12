@@ -59,7 +59,7 @@ class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
     frequency_days: Mapped[list[int]] = mapped_column(
         ARRAY(SMALLINT),
         default=lambda: [1, 2, 3, 4, 5, 6, 7],
-        server_default=text("{1, 2, 3, 4, 5, 6, 7}"),
+        server_default=text("'{1, 2, 3, 4, 5, 6, 7}'"),
         nullable=False,
     )
     status: Mapped[str] = mapped_column(
@@ -101,7 +101,7 @@ class HabitCompletions(Base, IntIdMixin):
         ForeignKey("habits.id", ondelete="CASCADE"),
         nullable=False,
     )
-    local_timestamp: Mapped[datetime] = mapped_column(nullable=False)
+    local_timestamp: Mapped[date] = mapped_column(Date, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(
         default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),

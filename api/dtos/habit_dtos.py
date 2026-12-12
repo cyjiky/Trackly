@@ -115,7 +115,7 @@ class HabitResponseDTO(HabitBase):
 
 
 class HabitCompletionBase(DTOBaseModel):
-    local_timestamp: datetime
+    local_timestamp: date
     completed_at: datetime | None = None
     actual_value: int | None = Field(default=None, ge=0, le=32767)
     note: str | None = None
@@ -127,7 +127,7 @@ class HabitCompletionCreateDTO(HabitCompletionBase):
 
 
 class HabitCompletionUpdateDTO(DTOBaseModel):
-    local_timestamp: datetime | None = None
+    local_timestamp: date | None = None
     completed_at: datetime | None = None
     actual_value: int | None = Field(default=None, ge=0, le=32767)
     note: str | None = None
