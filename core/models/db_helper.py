@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from core.config import settings
-
+from .base import Base
 
 # https://docs.sqlalchemy.org/en/21/orm/extensions/asyncio.html
 # https://docs.sqlalchemy.org/en/21/core/engines.html
@@ -34,6 +34,10 @@ class DatabaseHelper:
             # autocommit=False,
             expire_on_commit=False
         )
+
+    async def initialize_models(self) -> None:
+        async with self.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
     async def dispose(self) -> None:
         await self.engine.dispose()

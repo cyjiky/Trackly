@@ -10,7 +10,10 @@ from core.models import db_helper
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # startup
+    await db_helper.initialize_models()
+
     yield 
+    
     # shutdown 
     print('dispose engine')
     await db_helper.dispose()
