@@ -16,6 +16,7 @@ from api.dtos import (
     HabitStatus,
     HabitUpdateDTO,
 )
+from api.pagination import PaginationDependency
 from core.models import db_helper
 
 habit_router = APIRouter()
@@ -33,6 +34,7 @@ async def get_category(
     session: SessionDependency,
     # TODO: replace with the authenticated user once auth exists
     user_id: Annotated[int, Query(ge=1)],
+    pagination: PaginationDependency,
     include_deleted: bool = False,
 ):
     pass
@@ -75,11 +77,10 @@ async def get_habits(
     session: SessionDependency,
     # TODO: replace with the authenticated user once auth exists
     creator_id: Annotated[int, Query(ge=1)],
+    pagination: PaginationDependency,
     habit_status: Annotated[HabitStatus | None, Query(alias="status")] = None,
     category_id: Annotated[int | None, Query(ge=1)] = None,
     include_deleted: bool = False,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     pass
 
@@ -131,6 +132,7 @@ async def delete_habits(
 async def get_completions(
     session: SessionDependency,
     habit_id: HabitId,
+    pagination: PaginationDependency,
     date_from: date | None = None,
     date_to: date | None = None,
     completion_status: Annotated[

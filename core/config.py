@@ -1,4 +1,4 @@
-from pydantic import BaseModel, PostgresDsn
+from pydantic import BaseModel, Field, PostgresDsn, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class RunConfig(BaseModel):
@@ -13,6 +13,9 @@ class DatabaseConfig(BaseModel):
     echo: bool = False
     echo_pool: bool = False
 
+class APIConfig(BaseModel):
+    page_size: int = Field(default=20, ge=1)
+
 # https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/
 class Setting(BaseSettings):
     model_config = SettingsConfigDict(
@@ -24,6 +27,7 @@ class Setting(BaseSettings):
     )
     run: RunConfig = RunConfig()
     api: ApiPrefix = ApiPrefix()
+    pagination: APIConfig = APIConfig()
     db: DatabaseConfig
 
 settings = Setting()
