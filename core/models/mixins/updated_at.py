@@ -9,4 +9,5 @@ class UpdatedAtMixin:
         default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
         nullable=False,
+        onupdate=lambda: datetime.now(timezone.utc)
     )

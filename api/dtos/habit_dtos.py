@@ -22,7 +22,7 @@ class HabitCategoryBase(DTOBaseModel):
 
 
 class HabitCategoryCreateDTO(HabitCategoryBase):
-    user_id: int
+    pass
 
 
 class HabitCategoryUpdateDTO(DTOBaseModel):
@@ -68,7 +68,6 @@ class HabitBase(DTOBaseModel):
 
 
 class HabitCreateDTO(HabitBase):
-    creator_id: int
     timezone: str = Field(default="Etc/UTC", min_length=1, max_length=32)
     frequency_days: list[int] = Field(
         default_factory=lambda: [1, 2, 3, 4, 5, 6, 7],
@@ -81,7 +80,6 @@ class HabitCreateDTO(HabitBase):
 class HabitUpdateDTO(DTOBaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=256)
     description: str | None = None
-    creator_id: int | None = None
     category_id: int | None = None
     timezone: str | None = Field(default=None, min_length=1, max_length=32)
     frequency_days: list[int] = Field(default=[], min_length=1, max_length=7)
