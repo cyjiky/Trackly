@@ -3,9 +3,10 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 
-from api import router as api_router 
+from api import router as api_router, habit_router
 from core.config import settings
 from core.models import db_helper
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -23,6 +24,7 @@ app.include_router(
     api_router, 
     prefix=settings.api.prefix
 )
+app.include_router(habit_router, prefix="/habit")
 
 @app.get('/')
 def hello_wold():
