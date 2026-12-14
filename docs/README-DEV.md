@@ -9,7 +9,7 @@ venv\Scripts\activate
 
 # MacOs
 python3 -m venv .venv
-source venv/bin/activate
+source .venv/bin/activate
 ```
 
 ### Install environments
@@ -56,7 +56,7 @@ APP_CONFIG__DB__ECHO=1
 APP_CONFIG__RUN__PORT=8000
 ```
 
-### DTOs
+### DTOs(дитиошки)
 
 Write DTOs following [Pydantic Docs](https://pydantic.dev/docs/validation/latest/get-started/).
 Before adding new schemas, check [api/dtos/base.py](../api/dtos/base.py) and reuse `BaseDTO` and mixins where they fit:
@@ -86,7 +86,7 @@ api/dtos/
 ├── tasks/
 │   ├── task_categories_dtos
 │   └── task_dtos
-├── tasks/
+├── workspace/
 │   ├── workspace_dtos
 │   └── workspace_members_dtos
 ├── base
