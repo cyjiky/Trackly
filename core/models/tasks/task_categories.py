@@ -19,6 +19,7 @@ from ..mixins import (
 if TYPE_CHECKING:
     from ..users import User
     from ..workspaces import Workspace
+    from .tasks import Task
 
 class TaskCategory(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
     __tablename__ = 'task_categories'
@@ -28,10 +29,10 @@ class TaskCategory(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, B
         ForeignKey('users.id', ondelete='CASCADE'), 
         nullable=False
     )
-    workspace_id: Mapped[int] = mapped_column(
+    workspace_id: Mapped[int | None] = mapped_column(
         BigInteger, 
         ForeignKey('workspaces.id', ondelete='CASCADE'), 
-        nullable=False
+        nullable=True
     )
 
     name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -46,8 +47,12 @@ class TaskCategory(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, B
         'User',
         foreign_keys=[creator_id]
     )
-    workspace: Mapped['Workspace'] = relationship( # TODO
+    workspace: Mapped['Workspace | None'] = relationship(
         'Workspace',
         back_populates='task_categories',
         foreign_keys=[workspace_id]
+    )
+    tasks: Mapped[list['Task']] = relationship(
+        'Task',
+        back_populates='category'
     )

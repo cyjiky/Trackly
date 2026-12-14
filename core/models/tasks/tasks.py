@@ -55,10 +55,10 @@ class Task(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
         ForeignKey('users.id', ondelete='SET NULL'),
         nullable=True
     )
-    workspace_id: Mapped[int] = mapped_column(
+    workspace_id: Mapped[int | None] = mapped_column(
         BigInteger, 
         ForeignKey('workspaces.id', ondelete='CASCADE'),
-        nullable=False
+        nullable=True
     )
     category_id: Mapped[int | None] = mapped_column(
         BigInteger, 
@@ -68,6 +68,12 @@ class Task(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    timezone: Mapped[str] = mapped_column(
+        String(32),
+        default='Etc/UTC',
+        server_default=text("'Etc/UTC'"),
+        nullable=False
+    )
     status: Mapped[StatusLiteral] = mapped_column(
         String(30), 
         default='OPEN',
@@ -87,7 +93,7 @@ class Task(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
     )
     workspace: Mapped['Workspace | None'] = relationship( # TODO
         'Workspace',
-        back_populates='workspaces',
+        back_populates='tasks',
         foreign_keys=[workspace_id]
     )
     category: Mapped['TaskCategory | None'] = relationship(
