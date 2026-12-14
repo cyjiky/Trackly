@@ -22,7 +22,7 @@ from ..mixins import (
 
 if TYPE_CHECKING:
     from ..users import User
-    from ..workspaces import Workspace
+    from ..workspace.workspaces import Workspace
     from .task_categories import TaskCategory
 
 TaskStatus = Literal[

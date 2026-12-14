@@ -18,7 +18,7 @@ from ..mixins import (
 
 if TYPE_CHECKING:
     from ..users import User
-    from ..workspaces import Workspace
+    from ..workspace.workspaces import Workspace
     from .tasks import Task
 
 class TaskCategory(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
