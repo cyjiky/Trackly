@@ -16,12 +16,12 @@ erDiagram
   HABITS_CATEGORIES |o--o{ HABITS : "classifies"
 
   USERS {
-    int id PK
-    string name 
-    string nickname
-    string phone_number
-    string password 
-    string email 
+    int id PK 
+    string name "nullable"
+    string nickname UK 
+    string phone_number UK "nullable"
+    string password_hash 
+    string email UK
     string timezone
     timestamp created_at
     timestamp updated_at
