@@ -1,3 +1,13 @@
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    BigInteger,
+    ForeignKey,
+    String,
+    text
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from ..base import Base 
 from ..mixins import (
     CreatedAtMixin,
@@ -6,5 +16,38 @@ from ..mixins import (
     UpdatedAtMixin,
 )
 
+if TYPE_CHECKING:
+    from ..users import User
+    from ..workspaces import Workspace
+
 class TaskCategory(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
     __tablename__ = 'task_categories'
+
+    creator_id: Mapped[int] = mapped_column(
+        BigInteger, 
+        ForeignKey('users.id', ondelete='CASCADE'), 
+        nullable=False
+    )
+    workspace_id: Mapped[int] = mapped_column(
+        BigInteger, 
+        ForeignKey('workspaces.id', ondelete='CASCADE'), 
+        nullable=False
+    )
+
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    color: Mapped[str] = mapped_column(
+        String(8),
+        default='#f8f8f8',
+        server_default=text("'#f8f8f8'"),
+        nullable=False
+    )
+
+    user: Mapped['User'] = relationship(
+        'User',
+        foreign_keys=[creator_id]
+    )
+    workspace: Mapped['Workspace'] = relationship( # TODO
+        'Workspace',
+        back_populates='task_categories',
+        foreign_keys=[workspace_id]
+    )
