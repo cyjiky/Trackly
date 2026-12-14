@@ -56,6 +56,118 @@ APP_CONFIG__DB__ECHO=1
 APP_CONFIG__RUN__PORT=8000
 ```
 
+### DTOs
+
+Write DTOs following [Pydantic Docs](https://pydantic.dev/docs/validation/latest/get-started/).
+Before adding new schemas, check [api/dtos/base.py](../api/dtos/base.py) and reuse `BaseDTO` and mixins where they fit:
+
+```python
+class BaseDTO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class IdMixin(BaseModel):
+    id: int
+
+
+class TimestampMixin(BaseModel):
+    created_at: datetime
+    updated_at: datetime
+
+
+class DeleteMixin(BaseModel):
+    deleted_at: datetime | None = None
+```
+
+Structure:
+
+```text
+api/dtos/
+├── tasks/
+│   ├── task_categories_dtos
+│   └── task_dtos
+├── tasks/
+│   ├── workspace_dtos
+│   └── workspace_members_dtos
+├── base
+├── habit_dtos
+├── user_dtos
+└── workspace_dtos
+```
+
+### ORM Models
+
+Important rules:
+
+- Do not define `id` manually when using `IntIdMixin` (it is provided by the mixin)
+- Do not define `__tablename__` unless needed - `Base` generates it automatically:
+
+```python
+class Base(DeclarativeBase):
+    __abstract__ = True
+
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return f"{camel_case_to_snake_case(cls.__name__)}s"
+```
+
+Override `__tablename__` only for irregular plurals (for example, `__tablename__ = 'task_categories'`).
+
+- Reuse mixins from `core/models/mixins/` (`IntIdMixin`, `CreatedAtMixin`, `UpdatedAtMixin`, `DeletedAtMixin`)
+- Use `if TYPE_CHECKING:` for cross-model type hints to avoid circular imports
+- Export every new model in [core/models/__init__.py](../core/models/__init__.py) so Alembic can detect it
+
+Example:
+
+```python
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..users import User
+    from ..workspace import Workspace
+    from .tasks import Task
+
+class TaskCategory(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
+    __tablename__ = 'task_categories'
+```
+
+Structure:
+
+```text
+core/models/
+├── mixins/
+│   ├── created_at
+│   ├── deleted_at
+│   ├── int_id
+│   └── updated_at
+├── task/
+│   ├── task_categories
+│   └── tasks
+├── workspace/
+│   ├── workspace_members
+│   └── workspaces
+├── base
+├── db_helper
+├── habits
+└── users
+```
+
+### Alembic
+
+Database migrations are configured in [alembic.ini](../alembic.ini) and [alembic/env.py](../alembic/env.py)
+Make sure new models are imported in [core/models/__init__.py](../core/models/__init__.py) before generating a migration
+
+```shell
+# Generate migration from model changes
+poetry run alembic revision --autogenerate -m "create all tables"
+
+# Apply migrations
+poetry run alembic upgrade head
+
+# Rollback last migration
+poetry run alembic downgrade -1
+```
+
 ### Project structure
 
 ```text
@@ -88,3 +200,5 @@ Trackly/
 - [PostgreSQL + FastAPI](https://fastapi.tiangolo.com/tutorial/sql-databases/)
 - [SQLAlchemy](https://docs.sqlalchemy.org/en/20/)
 - [SQLAlchemy ORM](https://docs.sqlalchemy.org/en/20/orm/quickstart.html)
+- [Alembic](https://alembic.sqlalchemy.org/en/latest/cookbook.html)
+- [Pydantic](https://pydantic.dev/docs/validation/latest/get-started/)
