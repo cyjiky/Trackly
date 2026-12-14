@@ -3,5 +3,6 @@ __all__ = (
     # 'WorkspaceMembers'
 )
 
-from .workspaces import Workspace
+from .workspaces import Workspaces
+
 # from .workspace_members import WorkspaceMembers
