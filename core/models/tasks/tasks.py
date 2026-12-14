@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from ..workspaces import Workspace
     from .task_categories import TaskCategory
 
-StatusLiteral = Literal[
+TaskStatus = Literal[
     'OPEN', 'IN_PROGRESS', 'DONE', 'CLOSED', 'CANCELLED'
 ]
 
@@ -74,7 +74,7 @@ class Task(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
         server_default=text("'Etc/UTC'"),
         nullable=False
     )
-    status: Mapped[StatusLiteral] = mapped_column(
+    status: Mapped[TaskStatus] = mapped_column(
         String(30), 
         default='OPEN',
         server_default=text("'OPEN'"),

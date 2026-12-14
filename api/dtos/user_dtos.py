@@ -21,5 +21,5 @@ class UserUpdateDTO(BaseModel):
     timezone: str | None = Field(default=None, min_length=1, max_length=32)
     password: str | None = Field(default=None, min_length=8, max_length=255)
 
-class UserReadDTO(UserBase, IdMixin, TimestampMixin, BaseDTO):
+class UserResponseDTO(UserBase, IdMixin, TimestampMixin, BaseDTO):
     pass
