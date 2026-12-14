@@ -1,7 +1,7 @@
 __all__ = (
     'Workspace', 
-    # 'WorkspaceMembers'
+     'WorkspaceMembers'
 )
 
 from .workspaces import Workspace
-# from .workspace_members import WorkspaceMembers
+from .workspace_members import WorkspaceMembers
