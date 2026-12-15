@@ -4,4 +4,4 @@ from ..mixins import (
 )
 
 class WorkspaceMembers(IntIdMixin, Base):
-    pass
+    __tablename__ = "workspace_members"
