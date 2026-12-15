@@ -1,44 +1,15 @@
-from datetime import date, datetime
+from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, Field, model_validator
+
+from ..base import BaseDTO, IdMixin, TimestampMixin, DeleteMixin
+from .habit_categories_dtos import HabitCategoryResponseDTO
 
 HabitStatus = Literal["ACTIVE", "PAUSED", "ARCHIVED", "DRAFT", "DROPPED", "FAILED"]
-HabitCompletionStatus = Literal[
-    "COMPLETED",
-    "SKIPPED",
-    "MISSED",
-    "PARTIALLY_COMPLETED",
-]
 
 
-class DTOBaseModel(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-
-class HabitCategoryBase(DTOBaseModel):
-    name: str = Field(min_length=1, max_length=256)
-    color: str = Field(default="#fff9e2", pattern=r"^#[0-9A-Fa-f]{6}$")
-
-
-class HabitCategoryCreateDTO(HabitCategoryBase):
-    pass
-
-
-class HabitCategoryUpdateDTO(DTOBaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=256)
-    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
-
-
-class HabitCategoryResponseDTO(HabitCategoryBase):
-    id: int
-    user_id: int
-    created_at: datetime
-    updated_at: datetime
-    deleted_at: datetime | None = None
-
-
-class HabitBase(DTOBaseModel):
+class HabitBase(BaseModel):
     name: str = Field(min_length=1, max_length=256)
     description: str | None = None
     category_id: int | None = None
@@ -77,7 +48,7 @@ class HabitCreateDTO(HabitBase):
     status: HabitStatus = "ACTIVE"
 
 
-class HabitUpdateDTO(DTOBaseModel):
+class HabitUpdateDTO(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=256)
     description: str | None = None
     category_id: int | None = None
@@ -99,58 +70,9 @@ class HabitUpdateDTO(DTOBaseModel):
             and self.end_day < self.start_day
         ):
             raise ValueError("end_day must be on or after start_day")
-        
         return self
 
 
-class HabitResponseDTO(HabitBase):
-    id: int
+class HabitResponseDTO(HabitBase, IdMixin, TimestampMixin, DeleteMixin, BaseDTO):
     creator_id: int
-    created_at: datetime
-    updated_at: datetime
-    deleted_at: datetime | None = None
     category: HabitCategoryResponseDTO | None = None
-
-
-class HabitCompletionBase(DTOBaseModel):
-    local_timestamp: date
-    completed_at: datetime | None = None
-    actual_value: int | None = Field(default=None, ge=0, le=32767)
-    note: str | None = None
-    status: HabitCompletionStatus = "COMPLETED"
-
-
-class HabitCompletionCreateDTO(HabitCompletionBase):
-    habit_id: int
-
-
-class HabitCompletionUpdateDTO(DTOBaseModel):
-    local_timestamp: date | None = None
-    completed_at: datetime | None = None
-    actual_value: int | None = Field(default=None, ge=0, le=32767)
-    note: str | None = None
-    status: HabitCompletionStatus | None = None
-
-
-class HabitCompletionResponseDTO(HabitCompletionBase):
-    id: int
-    habit_id: int
-
-
-__all__ = (
-    "HabitStatus",
-    "HabitCompletionStatus",
-    "DTOBaseModel",
-    "HabitCategoryBase",
-    "HabitCategoryCreateDTO",
-    "HabitCategoryUpdateDTO",
-    "HabitCategoryResponseDTO",
-    "HabitBase",
-    "HabitCreateDTO",
-    "HabitUpdateDTO",
-    "HabitResponseDTO",
-    "HabitCompletionBase",
-    "HabitCompletionCreateDTO",
-    "HabitCompletionUpdateDTO",
-    "HabitCompletionResponseDTO",
-)
