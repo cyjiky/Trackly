@@ -7,8 +7,9 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    SMALLINT,
     TEXT,
-    text
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -80,7 +81,7 @@ class Task(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
         server_default=text("'OPEN'"),
         nullable=False
     )
-    priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    priority: Mapped[int | None] = mapped_column(SMALLINT, nullable=True)
     deadline: Mapped[datetime | None] = mapped_column(nullable=True)
 
     creator: Mapped['User'] = relationship(
