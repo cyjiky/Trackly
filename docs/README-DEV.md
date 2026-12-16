@@ -107,10 +107,8 @@ class Base(DeclarativeBase):
 
     @declared_attr.directive
     def __tablename__(cls) -> str:
-        return f"{camel_case_to_snake_case(cls.__name__)}s"
+        return camel_case_to_snake_case(cls.__name__)
 ```
-
-Override `__tablename__` only for irregular plurals (for example, `__tablename__ = 'task_categories'`).
 
 - Reuse mixins from `core/models/mixins/` (`IntIdMixin`, `CreatedAtMixin`, `UpdatedAtMixin`, `DeletedAtMixin`)
 - Use `if TYPE_CHECKING:` for cross-model type hints to avoid circular imports
@@ -127,7 +125,7 @@ if TYPE_CHECKING:
     from .tasks import Task
 
 class TaskCategory(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
-    __tablename__ = 'task_categories'
+    pass
 ```
 
 Structure:
