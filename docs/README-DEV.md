@@ -165,6 +165,59 @@ poetry run alembic upgrade head
 poetry run alembic downgrade -1
 ```
 
+### API
+
+The `api/` directory contains `routes/`, `crud/`, `dtos/`, and shared helpers (`dependencies.py`, `pagination.py`, `path_params.py`).
+
+#### Routes
+
+Follow the routing structure in [api/routes/](../api/routes/):
+
+- Keep endpoint handlers thin and move database logic to [api/crud/](../api/crud/)
+- Name every router instance `router` (see [api/routes/task_routes/](../api/routes/task_routes/) as a reference)
+- Set `tags=[...]` at the package router level (for example, in `task_routes/__init__.py`) and add tags in sub-files only when needed to avoid duplicates
+- Register new domain routers in [api/routes/__init__.py](../api/routes/__init__.py) using prefixes from [core/config.py](../core/config.py)
+
+```python
+from fastapi import APIRouter
+
+router = APIRouter()
+```
+
+Structure:
+
+```text
+api/routes/
+├── habit_routes/
+├── task_routes/
+├── workspace_routes/
+├── olap_routes.py
+├── user_routes.py
+└── __init__.py
+```
+
+#### CRUD
+
+Database queries and business operations live in [api/crud/](../api/crud/).
+Detailed guidelines are still in progress - suggestions are welcome.
+
+#### DTOs
+
+Reuse `BaseDTO` and mixins from [api/dtos/base.py](../api/dtos/base.py) (see the `DTOs` section above for examples).
+
+Structure:
+
+```text
+api/dtos/
+├── habits/
+├── olap/
+├── tasks/
+├── workspace/
+├── base.py
+├── user_dtos.py
+└── __init__.py
+```
+
 ### Project structure
 
 ```text
