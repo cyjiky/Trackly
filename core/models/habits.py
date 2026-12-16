@@ -25,7 +25,6 @@ from .mixins import (
 )
 
 class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
-    __tablename__ = "habits"
     __table_args__ = (
         CheckConstraint(
             "array_ndims(frequency_days) = 1 "

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 WorkspaceStatus = Literal["ACTIVE", "INVITED", "DEACTIVATED", "ARCHIVED"]
 WorkspaceRole = Literal["ADMIN", "OWNER", "MEMBER", "GUEST"]
 
-class WorkspaceMembers(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
+class WorkspaceMembers(CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
     __table_args__ = (
         CheckConstraint(
             "status IN ('ACTIVE', 'INVITED', 'DEACTIVATED', 'ARCHIVED')",
@@ -38,8 +38,15 @@ class WorkspaceMembers(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixi
     )
     user_id: Mapped[int] = mapped_column(
         BigInteger,
-        ForeignKey('user.id', ondelete='CASCADE'),
-        nullable=False
+        ForeignKey('users.id', ondelete='CASCADE'),
+        nullable=False, 
+        primary_key=True
+    )
+    workspace_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey('workspaces.id', ondelete='CASCADE'),
+        nullable=False, 
+        primary_key=True
     )
     role: Mapped[WorkspaceRole] = mapped_column(
         String(30), 

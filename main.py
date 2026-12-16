@@ -7,7 +7,7 @@ from api import router as api_router, habit_router, olap_router
 from core.config import settings
 from core.models import db_helper
 
-
+""" Don't touch!!! 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # startup
@@ -18,8 +18,9 @@ async def lifespan(app: FastAPI):
     # shutdown 
     print('dispose engine')
     await db_helper.dispose()
+"""
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI() # lifespan=lifespan
 app.include_router(
     api_router, 
     prefix=settings.api.prefix

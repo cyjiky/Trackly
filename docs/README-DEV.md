@@ -1,8 +1,8 @@
 # README-DEV
 
-### Create venv enviroment 
+### Create venv enviroment
 
-```shell 
+```shell
 # Windows
 python -m venv venv
 venv\Scripts\activate
@@ -31,7 +31,6 @@ poetry run uvicorn main:app --reload
 
 Swagger UI: http://127.0.0.1:8000/docs
 
-
 ### Environment variables
 
 Copy [.env.example](../.env.example) to `.env` before running the project
@@ -56,7 +55,7 @@ APP_CONFIG__DB__ECHO=1
 APP_CONFIG__RUN__PORT=8000
 ```
 
-### DTOs(дитиошки)
+### DTOs
 
 Write DTOs following [Pydantic Docs](https://pydantic.dev/docs/validation/latest/get-started/).
 Before adding new schemas, check [api/dtos/base.py](../api/dtos/base.py) and reuse `BaseDTO` and mixins where they fit:
@@ -115,7 +114,7 @@ Override `__tablename__` only for irregular plurals (for example, `__tablename__
 
 - Reuse mixins from `core/models/mixins/` (`IntIdMixin`, `CreatedAtMixin`, `UpdatedAtMixin`, `DeletedAtMixin`)
 - Use `if TYPE_CHECKING:` for cross-model type hints to avoid circular imports
-- Export every new model in [core/models/__init__.py](../core/models/__init__.py) so Alembic can detect it
+- Export every new model in [core/models/**init**.py](../core/models/__init__.py) so Alembic can detect it
 
 Example:
 
@@ -155,7 +154,7 @@ core/models/
 ### Alembic
 
 Database migrations are configured in [alembic.ini](../alembic.ini) and [alembic/env.py](../alembic/env.py)
-Make sure new models are imported in [core/models/__init__.py](../core/models/__init__.py) before generating a migration
+Make sure new models are imported in [core/models/**init**.py](../core/models/__init__.py) before generating a migration
 
 ```shell
 # Generate migration from model changes
