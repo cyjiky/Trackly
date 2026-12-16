@@ -34,8 +34,8 @@ class Workspace(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base
 
     owner_id: Mapped[int] = mapped_column(
         BigInteger,
-        ForeignKey('user.id', ondelete='CASCADE'),
-        nullabe=False
+        ForeignKey('users.id', ondelete='CASCADE'),
+        # nullabe=False
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(TEXT, nullable=True)

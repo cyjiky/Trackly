@@ -1,6 +1,6 @@
 __all__ = (
     'Workspace', 
-     'WorkspaceMembers'
+    'WorkspaceMembers'
 )
 
 from .workspaces import Workspace

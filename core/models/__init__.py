@@ -8,7 +8,7 @@ __all__ = (
     'HabitCompletions',
     'HabitsCategories',
     'Workspace',
-    # 'WorkspaceMembers'
+    'WorkspaceMembers'
 )
 
 from .db_helper import db_helper
@@ -16,5 +16,4 @@ from .base import Base
 from .users import User
 from .tasks import Task, TaskCategory
 from .habits import Habits, HabitCompletions, HabitsCategories
-from .workspace import Workspaces
-from .workspace.workspace_members import WorkspaceMembers
+from .workspace import Workspace, WorkspaceMembers

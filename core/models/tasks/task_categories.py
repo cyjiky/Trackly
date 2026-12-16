@@ -22,8 +22,6 @@ if TYPE_CHECKING:
     from .tasks import Task
 
 class TaskCategory(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
-    __tablename__ = 'task_categories'
-
     creator_id: Mapped[int] = mapped_column(
         BigInteger, 
         ForeignKey('users.id', ondelete='CASCADE'), 

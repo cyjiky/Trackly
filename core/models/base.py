@@ -17,7 +17,7 @@ class Base(DeclarativeBase):
 
     @declared_attr.directive
     def __tablename__(cls) -> str:
-        return f"{camel_case_to_snake_case(cls.__name__)}s"
+        return camel_case_to_snake_case(cls.__name__)
     
     type_annotation_map = {
         datetime: DateTime(timezone=True),
