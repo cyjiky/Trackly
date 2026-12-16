@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from ..users import User
     from .workspaces import Workspace
 
-WorkspaceStatus = Literal["ACTIVE", "INVITED", "DEACTIVATED", "ARCHIVED"]
+WorkspaceMembersStatus = Literal["ACTIVE", "INVITED", "DEACTIVATED", "ARCHIVED"]
 WorkspaceRole = Literal["ADMIN", "OWNER", "MEMBER", "GUEST"]
 
 class WorkspaceMembers(Base):
@@ -49,7 +49,7 @@ class WorkspaceMembers(Base):
         server_default=text("'MEMBER'"),
         nullable=False
     )
-    status: Mapped[WorkspaceStatus] = mapped_column(
+    status: Mapped[WorkspaceMembersStatus] = mapped_column(
         String(30), 
         default="ACTIVE",
         server_default=text("'ACTIVE'"),
