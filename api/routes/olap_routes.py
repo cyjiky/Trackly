@@ -5,10 +5,10 @@ from api.dependencies import CurrentUserId, SessionDependency
 from api.dtos import HabitStatusDistributionDTO, UserTaskLoadOverWorkspaceDTO
 from core.models import HabitCompletions, Habits
 
-olap_router = APIRouter()
+router = APIRouter(tags=["OLAP"])
 
 
-@olap_router.get(
+@router.get(
     "/habitCompletionsStatusDistribution",
     response_model=list[HabitStatusDistributionDTO],
 )
@@ -29,7 +29,7 @@ async def habit_completions_status_distribution(
     return [HabitStatusDistributionDTO.model_validate(result) for result in results]
 
 
-@olap_router.get(
+@router.get(
     "/userTaskLoadOverWorkspace",
     response_model=list[UserTaskLoadOverWorkspaceDTO],
 )

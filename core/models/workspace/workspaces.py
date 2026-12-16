@@ -50,11 +50,11 @@ class Workspace(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base
         'User',
         foreign_keys=[owner_id]
     )
-    tasks = relationship(
+    tasks: Mapped['Task'] = relationship(
         'Task', 
         back_populates='workspace'
     )
-    task_categories = relationship(
+    task_categories: Mapped['TaskCategory'] = relationship(
         'TaskCategory', 
         back_populates='workspace'
     )
