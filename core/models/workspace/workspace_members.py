@@ -1,31 +1,25 @@
+from datetime import datetime
 from typing import TYPE_CHECKING, Literal
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     ForeignKey,
-    Integer,
     String,
-    TEXT,
-    text
+    text,
+    func
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base 
-from ..mixins import (
-    CreatedAtMixin,
-    DeletedAtMixin,
-    IntIdMixin,
-    UpdatedAtMixin,
-)
+from utils import utc_now
 
-if TYPE_CHECKING:
-    from ..tasks import Task, TaskCategory 
+if TYPE_CHECKING: 
     from ..users import User
 
 WorkspaceStatus = Literal["ACTIVE", "INVITED", "DEACTIVATED", "ARCHIVED"]
 WorkspaceRole = Literal["ADMIN", "OWNER", "MEMBER", "GUEST"]
 
-class WorkspaceMembers(CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
+class WorkspaceMembers(Base):
     __table_args__ = (
         CheckConstraint(
             "status IN ('ACTIVE', 'INVITED', 'DEACTIVATED', 'ARCHIVED')",
@@ -59,6 +53,12 @@ class WorkspaceMembers(CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base):
         default="ACTIVE",
         server_default=text("'ACTIVE'"),
         nullable=False  
+    )
+    joined_at: Mapped[datetime] = mapped_column(
+        default=utc_now,
+        server_default=func.now(),
+        nullable=False,
+        onupdate=utc_now
     )
 
     user: Mapped['User'] = relationship(
