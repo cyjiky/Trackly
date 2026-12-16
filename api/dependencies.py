@@ -3,9 +3,10 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.models import User, db_helper
+from core.models import User, Task, db_helper
 from .crud import (
-    users as users_crud
+    users as users_crud, 
+    tasks as tasks_crud
 )
 
 SessionDependency = Annotated[AsyncSession, Depends(db_helper.session_getter)]
@@ -38,9 +39,19 @@ async def user_by_id(
         return user
     raise_not_found("User", user_id)
 
+async def task_by_id(
+    task_id: Annotated[int, Path(ge=1)],
+    session: SessionDependency,
+) -> Task:
+    task = await tasks_crud.get_task(session=session, task_id=task_id)
+    if task is not None:
+        return task
+    raise_not_found("Task", task_id)
+
 
 CurrentUserId = Annotated[int, Depends(get_current_user_id)]
 UserById = Annotated[User, Depends(user_by_id)]
+TaskById = Annotated[Task, Depends(task_by_id)]
 
 __all__ = (
     "SessionDependency",
@@ -48,5 +59,7 @@ __all__ = (
     "UserById",
     "get_current_user_id",
     "user_by_id",
+    "TaskById", 
+    "task_by_id",
     "raise_not_found",
 )
