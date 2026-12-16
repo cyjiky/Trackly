@@ -39,8 +39,8 @@ erDiagram
     date start_day 
     date end_day 
     timestamp created_at
-    timestamp deleted_at
     timestamp updated_at
+    timestamp deleted_at
   }
 
   HABIT_COMPLETIONS {
@@ -77,8 +77,8 @@ erDiagram
     string name
     string color
     timestamp created_at
-    timestamp deleted_at
     timestamp updated_at
+    timestamp deleted_at
   }
 
   HABITS_CATEGORIES {
@@ -87,8 +87,8 @@ erDiagram
     string name
     string color
     timestamp created_at
-    timestamp deleted_at
     timestamp updated_at
+    timestamp deleted_at
   }
 
   WORKSPACES {
@@ -98,6 +98,8 @@ erDiagram
     text description 
     string status "ACTIVE | ARCHIVED | SUSPENDED"
     timestamp created_at
+    timestamp updated_at
+    timestamp deleted_at
   }
 
   WORKSPACE_MEMBERS {
