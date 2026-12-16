@@ -15,6 +15,7 @@ from utils import utc_now
 
 if TYPE_CHECKING: 
     from ..users import User
+    from .workspaces import Workspace
 
 WorkspaceStatus = Literal["ACTIVE", "INVITED", "DEACTIVATED", "ARCHIVED"]
 WorkspaceRole = Literal["ADMIN", "OWNER", "MEMBER", "GUEST"]
@@ -65,11 +66,7 @@ class WorkspaceMembers(Base):
         'User',
         foreign_keys=[user_id]
     )
-    tasks = relationship(
-        'Task', 
-        back_populates='workspace'
-    )
-    task_categories = relationship(
-        'TaskCategory', 
-        back_populates='workspace'
+    workspace: Mapped['Workspace'] = relationship(
+        'Workspace',
+        foreign_keys=[workspace_id]
     )
