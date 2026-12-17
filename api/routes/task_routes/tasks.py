@@ -1,7 +1,12 @@
 from typing import Annotated
 from fastapi import APIRouter, Query, status
 
-from api.dependencies import SessionDependency, CurrentUserId, TaskById
+from api.dependencies import (
+    CurrentUserId,
+    SessionDependency,
+    TaskById,
+    raise_forbidden,
+)
 from api.crud import tasks as crud
 from api.dtos import (
     TaskCreateDTO,
@@ -38,6 +43,7 @@ async def create_task(
 async def get_tasks(
     session: SessionDependency,
     pagination: PaginationDependency,
+    _: CurrentUserId,
     creator_id: IdQueryOptional = None,
 ) -> list[TaskResponseDTO]:
     return await crud.get_tasks(
@@ -54,6 +60,7 @@ async def get_tasks(
 )
 async def get_task(
     task: TaskById,
+    _: CurrentUserId,
 ) -> TaskResponseDTO:
     return task
 
@@ -65,8 +72,11 @@ async def get_task(
 async def update_task(
     session: SessionDependency,
     task: TaskById,
+    user_id: CurrentUserId,
     task_update: TaskUpdateDTO,
 ) -> TaskResponseDTO:
+    if task.creator_id != user_id:
+        raise_forbidden()
     return await crud.update_task(
         session=session,
         task=task,
@@ -82,8 +92,11 @@ async def update_task(
 async def delete_task(
     session: SessionDependency,
     task: TaskById,
+    user_id: CurrentUserId,
     hard: Annotated[bool, Query()] = False,
 ) -> None:
+    if task.creator_id != user_id:
+        raise_forbidden()
     await crud.delete_task(
         session=session,
         task=task,

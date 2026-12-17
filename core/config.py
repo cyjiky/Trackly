@@ -1,7 +1,10 @@
-from pydantic import BaseModel, Field, PostgresDsn, model_validator
+from pathlib import Path
+from pydantic import BaseModel, Field, PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 import logging
+
+BASE_DIR = Path(__file__).parent.parent
 
 class RunConfig(BaseModel):
     host: str = '0.0.0.0'
@@ -9,6 +12,7 @@ class RunConfig(BaseModel):
 
 class ApiPrefix(BaseModel):
     prefix: str = '/api'
+    auth: str = '/auth'
     users: str = '/users'
     tasks: str = '/tasks'
     habits: str = '/habits'
@@ -32,6 +36,13 @@ class DatabaseConfig(BaseModel):
 class APIConfig(BaseModel):
     page_size: int = Field(default=20, ge=1)
 
+# https://pyjwt.readthedocs.io/en/latest/usage.html#encoding-decoding-tokens-with-rs256-rsa
+class JWTConfig(BaseModel):
+    private_key_path: Path = BASE_DIR / 'certs' / 'private.pem'
+    public_key_path: Path = BASE_DIR / 'certs' / 'public.pem'
+    algorithm: str = 'RS256'
+    ttl_minutes: int = Field(default=15, ge=1)
+      
 class LoggerConfig(BaseModel):
     format: str = (
         "%(asctime)s.%(msecs)03dZ | %(levelname)-8s | "
@@ -55,6 +66,7 @@ class Setting(BaseSettings):
     api: ApiPrefix = ApiPrefix()
     pagination: APIConfig = APIConfig()
     db: DatabaseConfig
+    auth_jwt: JWTConfig = JWTConfig()
     logger: LoggerConfig = LoggerConfig()
 
 settings = Setting()
