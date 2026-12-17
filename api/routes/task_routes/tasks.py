@@ -5,8 +5,8 @@ from api.dependencies import (
     CurrentUserId,
     SessionDependency,
     TaskById,
-    raise_forbidden,
 )
+from core.exceptions import ForbiddenError
 from api.crud import tasks as crud
 from api.dtos import (
     TaskCreateDTO,
@@ -76,7 +76,7 @@ async def update_task(
     task_update: TaskUpdateDTO,
 ) -> TaskResponseDTO:
     if task.creator_id != user_id:
-        raise_forbidden()
+        raise ForbiddenError(reason="Only the task creator can modify it")
     return await crud.update_task(
         session=session,
         task=task,
@@ -96,7 +96,7 @@ async def delete_task(
     hard: Annotated[bool, Query()] = False,
 ) -> None:
     if task.creator_id != user_id:
-        raise_forbidden()
+        raise ForbiddenError(reason="Only the task creator can modify it")
     await crud.delete_task(
         session=session,
         task=task,
