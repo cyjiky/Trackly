@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.models import Task
 from api.dtos import (
     TaskCreateDTO,
-    TaskUpdateDTO
+    TaskUpdateDTO,
 )
 from utils import utc_now
 
@@ -13,7 +13,7 @@ from utils import utc_now
 async def create_task(
     session: AsyncSession,
     user_id: int,
-    task_in: TaskCreateDTO
+    task_in: TaskCreateDTO,
 ) -> Task:
     task = Task(**task_in.model_dump(), creator_id=user_id)
     session.add(task)
@@ -24,23 +24,22 @@ async def create_task(
 
 async def get_task(
     session: AsyncSession,
-    task_id: int
+    task_id: int,
+    include_deleted: bool = False,
 ) -> Task | None:
-    stmt = select(Task).where(
-        Task.id == task_id,
-        Task.deleted_at.is_(None)
-    )
+    stmt = select(Task).where(Task.id == task_id)
+    if not include_deleted:
+        stmt = stmt.where(Task.deleted_at.is_(None))
     return await session.scalar(stmt)
 
 
 async def get_tasks(
     session: AsyncSession,
+    creator_id: int | None = None,
 ) -> Sequence[Task]:
-    stmt = (
-        select(Task)
-        .where(Task.deleted_at.is_(None))
-        .order_by(Task.id)
-    )
+    stmt = select(Task).order_by(Task.id)
+    if creator_id is not None:
+        stmt = stmt.where(Task.creator_id == creator_id)
     res = await session.scalars(stmt)
     return res.all()
 
@@ -49,11 +48,12 @@ async def update_task(
     session: AsyncSession,
     task: Task,
     task_update: TaskUpdateDTO,
-    partial: bool = False
+    partial: bool = False,
 ) -> Task:
-    for name, val in task_update.model_dump(
-        exclude_unset=partial
-    ).items():
+    update_data = task_update.model_dump(exclude_unset=partial)
+    if not update_data:
+        return task
+    for name, val in update_data.items():
         setattr(task, name, val)
     await session.commit()
     await session.refresh(task)
@@ -62,9 +62,15 @@ async def update_task(
 
 async def delete_task(
     session: AsyncSession,
-    task: Task
+    task: Task,
+    hard: bool = False,
 ) -> None:
-    task.deleted_at = utc_now()
+    if hard:
+        await session.delete(task)
+    else:
+        if task.deleted_at is not None:
+            return
+        task.deleted_at = utc_now()
     await session.commit()
 
 
@@ -73,5 +79,5 @@ __all__ = (
     'get_task',
     'get_tasks',
     'update_task',
-    'delete_task'
+    'delete_task',
 )
