@@ -55,6 +55,6 @@ class Setting(BaseSettings):
     api: ApiPrefix = ApiPrefix()
     pagination: APIConfig = APIConfig()
     db: DatabaseConfig
-    logger: LoggerConfig
+    logger: LoggerConfig = LoggerConfig()
 
 settings = Setting()
