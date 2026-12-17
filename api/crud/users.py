@@ -1,5 +1,5 @@
 from typing import Sequence
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.utils.password import hash_password, validate_password
@@ -9,12 +9,13 @@ from api.dtos import (
     UserUpdateDTO,
 )
 
+
 async def create_user(
     session: AsyncSession,
     user_in: UserCreateDTO,
 ) -> User:
     data = user_in.model_dump()
-    password = data.pop("password_hash")
+    password = data.pop("password")
     user = User(**data, password_hash=hash_password(password))
     session.add(user)
     await session.commit()
@@ -37,12 +38,23 @@ async def get_user_by_email(
     return await session.scalar(stmt)
 
 
+async def get_user_by_nickname(
+    session: AsyncSession,
+    nickname: str,
+) -> User | None:
+    stmt = select(User).where(User.nickname == nickname)
+    return await session.scalar(stmt)
+
+
 async def authenticate_user(
     session: AsyncSession,
-    email: str,
+    username: str,
     password: str,
 ) -> User | None:
-    user = await get_user_by_email(session=session, email=email)
+    stmt = select(User).where(
+        or_(User.email == username, User.nickname == username)
+    )
+    user = await session.scalar(stmt)
     if user is None:
         return None
     if not validate_password(password, user.password_hash):
@@ -67,7 +79,7 @@ async def update_user(
     update_data = user_update.model_dump(exclude_unset=partial)
     if not update_data:
         return user
-    password = update_data.pop("password_hash", None)
+    password = update_data.pop("password", None)
     if password is not None:
         user.password_hash = hash_password(password)
     for name, val in update_data.items():
@@ -88,6 +100,7 @@ __all__ = (
     'create_user',
     'get_user',
     'get_user_by_email',
+    'get_user_by_nickname',
     'authenticate_user',
     'get_all_users',
     'update_user',
