@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.path_params import IdPath
 from auth.utils import jwt_utils as auth_utils
 from core.config import settings
+from core.exceptions import NotFoundError
 from core.models import User, Task, TaskCategory, db_helper
 from .crud import (
     users as users_crud,
@@ -99,7 +100,7 @@ async def user_by_id(
     user = await users_crud.get_user(session=session, user_id=user_id)
     if user is not None:
         return user
-    raise_not_found("User", user_id)
+    raise NotFoundError(resource_id=user_id, resource="User")
 
 
 async def task_by_id(
@@ -109,7 +110,7 @@ async def task_by_id(
     task = await tasks_crud.get_task(session=session, task_id=task_id)
     if task is not None:
         return task
-    raise_not_found("Task", task_id)
+    raise NotFoundError(resource_id=task_id, resource="Task")
 
 
 async def task_category_by_id(
@@ -122,7 +123,7 @@ async def task_category_by_id(
     )
     if category is not None:
         return category
-    raise_not_found("TaskCategory", category_id)
+    raise NotFoundError(resource_id=category_id, resource="TaskCategory")
 
 
 ValidatedAuthUser = Annotated[User, Depends(validate_auth_user)]

@@ -1,9 +1,9 @@
 from typing import Sequence
 
-from fastapi import HTTPException, status
 from sqlalchemy import Row, RowMapping, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.exceptions import NotFoundError
 from core.models import HabitCompletions, Habits
 
 
@@ -24,10 +24,7 @@ async def ensure_workspace_member_or_404(
     )).scalar()
 
     if is_member is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="The workspace does not exist",
-        )
+        raise NotFoundError(resource_id=workspace_id, resource="Workspace")
 
 # ---------- Queries ----------
 

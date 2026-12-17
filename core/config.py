@@ -2,6 +2,8 @@ from pathlib import Path
 from pydantic import BaseModel, Field, PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+import logging
+
 BASE_DIR = Path(__file__).parent.parent
 
 class RunConfig(BaseModel):
@@ -40,6 +42,16 @@ class JWTConfig(BaseModel):
     public_key_path: Path = BASE_DIR / 'certs' / 'public.pem'
     algorithm: str = 'RS256'
     ttl_minutes: int = Field(default=15, ge=1)
+      
+class LoggerConfig(BaseModel):
+    format: str = (
+        "%(asctime)s.%(msecs)03dZ | %(levelname)-8s | "
+        "%(process)d:%(threadName)s | %(name)s:%(funcName)s:%(lineno)d | "
+        "%(message)s"
+    )
+    datefmt: str = "%Y-%m-%dT%H:%M:%S"
+    log_level: int | str = logging.INFO
+    traceback_log_level: int = logging.ERROR
 
 # https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/
 class Setting(BaseSettings):
@@ -55,5 +67,6 @@ class Setting(BaseSettings):
     pagination: APIConfig = APIConfig()
     db: DatabaseConfig
     auth_jwt: JWTConfig = JWTConfig()
+    logger: LoggerConfig = LoggerConfig()
 
 settings = Setting()
