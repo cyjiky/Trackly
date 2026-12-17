@@ -48,7 +48,7 @@ def decode_jwt(
     )
 
 
-def issue_jwt(user_id: int, email: str) -> TokenInfo | None:
+def issue_jwt(user_id: int, email: str) -> TokenInfo:
     now = datetime.now(timezone.utc)
     payload: JWTPayload = {
         "sub": str(user_id),

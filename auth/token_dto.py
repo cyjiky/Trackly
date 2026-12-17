@@ -7,5 +7,5 @@ class TokenInfo(BaseModel):
 
 
 __all__ = (
-    "TokenInfo",
+    "TokenInfo"
 )

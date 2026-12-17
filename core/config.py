@@ -10,6 +10,7 @@ class RunConfig(BaseModel):
 
 class ApiPrefix(BaseModel):
     prefix: str = '/api'
+    auth: str = '/auth'
     users: str = '/users'
     tasks: str = '/tasks'
     habits: str = '/habits'
