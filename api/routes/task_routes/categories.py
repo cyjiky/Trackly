@@ -1,9 +1,10 @@
 from fastapi import APIRouter, status
 
 from api.dependencies import (
-    SessionDependency, 
-    CurrentUserId, 
-    TaskCategoryById
+    CurrentUserId,
+    SessionDependency,
+    TaskCategoryById,
+    raise_forbidden,
 )
 from api.crud import tasks_category as crud
 from api.dtos import (
@@ -41,6 +42,7 @@ async def create_task_category(
 async def get_task_categories(
     session: SessionDependency,
     pagination: PaginationDependency,
+    _: CurrentUserId,
     creator_id: IdQueryOptional = None,
     workspace_id: IdQueryOptional = None,
 ) -> list[TaskCategoryResponseDTO]:
@@ -59,6 +61,7 @@ async def get_task_categories(
 )
 async def get_task_category(
     task_category: TaskCategoryById,
+    _: CurrentUserId,
 ) -> TaskCategoryResponseDTO:
     return task_category
 
@@ -70,8 +73,11 @@ async def get_task_category(
 async def update_task_category(
     session: SessionDependency,
     task_category: TaskCategoryById,
+    user_id: CurrentUserId,
     task_category_update: TaskCategoryUpdateDTO,
 ) -> TaskCategoryResponseDTO:
+    if task_category.creator_id != user_id:
+        raise_forbidden()
     return await crud.update_task_category(
         session=session,
         task_category=task_category,
@@ -87,7 +93,10 @@ async def update_task_category(
 async def delete_task_category(
     session: SessionDependency,
     task_category: TaskCategoryById,
+    user_id: CurrentUserId,
 ) -> None:
+    if task_category.creator_id != user_id:
+        raise_forbidden()
     await crud.delete_task_category(
         session=session,
         task_category=task_category,
