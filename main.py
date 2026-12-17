@@ -5,22 +5,23 @@ from fastapi import FastAPI
 
 from api import router as api_router
 from core.config import settings
-# from core.models import db_helper
+from core.models import db_helper
 
-""" Don't touch!!! 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # startup
-    await db_helper.initialize_models()
-
+    # await db_helper.initialize_models()
     yield 
     
-    # shutdown 
-    print('dispose engine')
+    # shutdown
     await db_helper.dispose()
-"""
 
-app = FastAPI() # lifespan=lifespan
+
+app = FastAPI(
+    lifespan=lifespan
+)
+
 app.include_router(
     api_router, 
     prefix=settings.api.prefix
