@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from api.crud import OlapCRUD as crud
+from api.crud import olap as crud
 from api.dependencies import CurrentUserId, SessionDependency
 from api.dtos import HabitStatusDistributionDTO, UserTaskLoadOverWorkspaceDTO
 

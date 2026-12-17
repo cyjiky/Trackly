@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from api.crud import HabitCRUD as crud
+from api.crud import habits as crud
 from api.dependencies import CurrentUserId, SessionDependency
 from api.dtos import (
     HabitCategoryCreateDTO,
