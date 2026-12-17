@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.path_params import IdPath
+from core.exceptions import NotFoundError
 from core.models import User, Task, TaskCategory, db_helper
 from .crud import (
     users as users_crud,
@@ -14,13 +15,6 @@ from .crud import (
 SessionDependency = Annotated[AsyncSession, Depends(db_helper.session_getter)]
 
 
-def raise_not_found(name: str, obj: int | str) -> None:
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"{name} with id={obj} not found",
-    )
-
-
 # TODO: replace with the authenticated user once auth exists
 async def get_current_user_id(
     user_id: IdPath, 
@@ -29,7 +23,7 @@ async def get_current_user_id(
     user = await users_crud.get_user(session=session, user_id=user_id)
     if user is not None:
         return user.id
-    raise_not_found("User", user_id)
+    raise NotFoundError(resource_id=user_id, resource="User")
 
 
 async def user_by_id(
@@ -39,7 +33,7 @@ async def user_by_id(
     user = await users_crud.get_user(session=session, user_id=user_id)
     if user is not None:
         return user
-    raise_not_found("User", user_id)
+    raise NotFoundError(resource_id=user_id, resource="User")
 
 
 async def task_by_id(
@@ -49,7 +43,7 @@ async def task_by_id(
     task = await tasks_crud.get_task(session=session, task_id=task_id)
     if task is not None:
         return task
-    raise_not_found("Task", task_id)
+    raise NotFoundError(resource_id=task_id, resource="Task")
 
 
 async def task_category_by_id(
@@ -62,7 +56,7 @@ async def task_category_by_id(
     )
     if category is not None:
         return category
-    raise_not_found("TaskCategory", category_id)
+    raise NotFoundError(resource_id=category_id, resource="TaskCategory")
 
 
 CurrentUserId = Annotated[int, Depends(get_current_user_id)]
@@ -78,7 +72,6 @@ __all__ = (
     "user_by_id",
     "TaskById",
     "task_by_id",
-    "raise_not_found",
     "task_category_by_id",
     "TaskCategoryById"
 )

@@ -26,7 +26,9 @@ class DatabaseHelper:
         self.engine: AsyncEngine =  create_async_engine(
             url=url, 
             echo=echo, 
-            echo_pool=echo_pool
+            echo_pool=echo_pool,
+            # Keep bound values (emails, phones, ...) out of exception messages and logs
+            hide_parameters=True,
         )
         self.session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
             bind=self.engine,

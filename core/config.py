@@ -1,6 +1,8 @@
 from pydantic import BaseModel, Field, PostgresDsn, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+import logging
+
 class RunConfig(BaseModel):
     host: str = '0.0.0.0'
     port: int = 8000
@@ -30,6 +32,16 @@ class DatabaseConfig(BaseModel):
 class APIConfig(BaseModel):
     page_size: int = Field(default=20, ge=1)
 
+class LoggerConfig(BaseModel):
+    format: str = (
+        "%(asctime)s.%(msecs)03dZ | %(levelname)-8s | "
+        "%(process)d:%(threadName)s | %(name)s:%(funcName)s:%(lineno)d | "
+        "%(message)s"
+    )
+    datefmt: str = "%Y-%m-%dT%H:%M:%S"
+    log_level: int | str = logging.INFO
+    traceback_log_level: int = logging.ERROR
+
 # https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/
 class Setting(BaseSettings):
     model_config = SettingsConfigDict(
@@ -43,5 +55,6 @@ class Setting(BaseSettings):
     api: ApiPrefix = ApiPrefix()
     pagination: APIConfig = APIConfig()
     db: DatabaseConfig
+    logger: LoggerConfig = LoggerConfig()
 
 settings = Setting()

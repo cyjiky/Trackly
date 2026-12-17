@@ -1,7 +1,6 @@
 from datetime import date
 from typing import Sequence
 
-from fastapi import HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -16,6 +15,7 @@ from api.dtos import (
     HabitUpdateDTO,
 )
 from api.pagination import PaginationParams
+from core.exceptions import NotFoundError
 from core.models import HabitCompletions, Habits, HabitsCategories
 from utils import utc_now
 
@@ -33,7 +33,7 @@ async def get_category_or_404(
         )
     )
     if category is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Category not found")
+        raise NotFoundError(resource_id=category_id, resource="HabitCategory")
     return category
 
 async def get_habit_or_404(
@@ -49,7 +49,7 @@ async def get_habit_or_404(
         )
     )
     if habit is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Habit not found")
+        raise NotFoundError(resource_id=habit_id, resource="Habit")
     return habit
 
 async def get_completion_or_404(
@@ -65,7 +65,7 @@ async def get_completion_or_404(
         )
     )
     if completion is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Completion not found")
+        raise NotFoundError(resource_id=completion_id, resource="HabitCompletion")
     return completion
 
 # ---------- Categories ----------
