@@ -11,7 +11,8 @@ from api.dtos import (
     TaskCategoryResponseDTO,
     TaskCategoryUpdateDTO,
 )
-from path_params import IdQueryOptional
+from api.pagination import PaginationDependency
+from api.path_params import IdQueryOptional
 
 router = APIRouter()
 
@@ -39,6 +40,7 @@ async def create_task_category(
 )
 async def get_task_categories(
     session: SessionDependency,
+    pagination: PaginationDependency,
     creator_id: IdQueryOptional = None,
     workspace_id: IdQueryOptional = None,
 ) -> list[TaskCategoryResponseDTO]:
@@ -46,6 +48,8 @@ async def get_task_categories(
         session=session,
         creator_id=creator_id,
         workspace_id=workspace_id,
+        offset=pagination.offset,
+        limit=pagination.limit,
     )
 
 

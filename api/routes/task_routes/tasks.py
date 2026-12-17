@@ -8,7 +8,8 @@ from api.dtos import (
     TaskResponseDTO,
     TaskUpdateDTO,
 )
-from path_params import IdQueryOptional
+from api.pagination import PaginationDependency
+from api.path_params import IdQueryOptional
 
 router = APIRouter()
 
@@ -36,11 +37,14 @@ async def create_task(
 )
 async def get_tasks(
     session: SessionDependency,
+    pagination: PaginationDependency,
     creator_id: IdQueryOptional = None,
 ) -> list[TaskResponseDTO]:
     return await crud.get_tasks(
         session=session,
         creator_id=creator_id,
+        offset=pagination.offset,
+        limit=pagination.limit,
     )
 
 

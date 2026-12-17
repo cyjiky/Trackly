@@ -36,10 +36,15 @@ async def get_task(
 async def get_tasks(
     session: AsyncSession,
     creator_id: int | None = None,
+    offset: int = 0,
+    limit: int | None = None,
 ) -> Sequence[Task]:
     stmt = select(Task).order_by(Task.id)
     if creator_id is not None:
         stmt = stmt.where(Task.creator_id == creator_id)
+    stmt = stmt.offset(offset)
+    if limit is not None:
+        stmt = stmt.limit(limit)
     res = await session.scalars(stmt)
     return res.all()
 

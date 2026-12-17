@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from path_params import IdPath
+from api.path_params import IdPath
 from core.models import User, Task, TaskCategory, db_helper
 from .crud import (
     users as users_crud,

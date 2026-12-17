@@ -37,12 +37,17 @@ async def get_all_task_categories(
     session: AsyncSession,
     creator_id: int | None = None,
     workspace_id: int | None = None,
+    offset: int = 0,
+    limit: int | None = None,
 ) -> Sequence[TaskCategory]:
     stmt = select(TaskCategory).order_by(TaskCategory.id)
     if creator_id is not None:
         stmt = stmt.where(TaskCategory.creator_id == creator_id)
     if workspace_id is not None:
         stmt = stmt.where(TaskCategory.workspace_id == workspace_id)
+    stmt = stmt.offset(offset)
+    if limit is not None:
+        stmt = stmt.limit(limit)
     res = await session.scalars(stmt)
     return res.all()
 
