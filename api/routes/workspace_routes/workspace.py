@@ -88,4 +88,8 @@ async def delete_workspace(
     user_id: CurrentUserId,
     workspace_id: IdPath,
 ):
-    await workspaces_crud.delete
+    await workspaces_crud.delete_workspace(
+    session=session,
+    user_id=user_id,
+    workspace_id=workspace_id,
+    )
