@@ -7,6 +7,7 @@ import logging
 import time
 
 from api import router as api_router
+from api.exception_handling import register_error_handlers
 from core.config import settings
 from core.models import db_helper
 
@@ -40,6 +41,8 @@ logging.basicConfig(
     datefmt=settings.logger.datefmt,
     level=settings.logger.log_level,
 )
+
+register_error_handlers(app)
 
 if __name__ == '__main__':
     uvicorn.run(
