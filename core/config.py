@@ -30,6 +30,11 @@ class DatabaseConfig(BaseModel):
 class APIConfig(BaseModel):
     page_size: int = Field(default=20, ge=1)
 
+# class JWTConfig(BaseModel):
+#     secret: str = Field(min_length=32)
+#     algorithm: str = 'HS256'
+#     ttl_minutes: int = Field(default=60, ge=1)
+
 # https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/
 class Setting(BaseSettings):
     model_config = SettingsConfigDict(
@@ -43,5 +48,6 @@ class Setting(BaseSettings):
     api: ApiPrefix = ApiPrefix()
     pagination: APIConfig = APIConfig()
     db: DatabaseConfig
+    # jwt: JWTConfig
 
 settings = Setting()

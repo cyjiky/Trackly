@@ -1,6 +1,7 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, status
+from fastapi.security import APIKeyHeader
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.path_params import IdPath
@@ -10,6 +11,7 @@ from .crud import (
     tasks as tasks_crud,
     tasks_category as tasks_category_crud,
 )
+from api.utils.jwt import extract_user_id
 
 SessionDependency = Annotated[AsyncSession, Depends(db_helper.session_getter)]
 
@@ -21,15 +23,32 @@ def raise_not_found(name: str, obj: int | str) -> None:
     )
 
 
-# TODO: replace with the authenticated user once auth exists
-async def get_current_user_id(
-    user_id: IdPath, 
-    session: SessionDependency,
+# Reads the raw "Authorization: Bearer <token>" header; the jwt utils strip the
+# prefix. Declared as a security scheme so Swagger UI shows an Authorize button.
+authorization_header = APIKeyHeader(
+    name="Authorization",
+    description='JWT access token, sent as "Bearer <token>"',
+    auto_error=False,
+)
+
+
+def get_current_user_id(
+    authorization: Annotated[str | None, Depends(authorization_header)],
 ) -> int:
-    user = await users_crud.get_user(session=session, user_id=user_id)
-    if user is not None:
-        return user.id
-    raise_not_found("User", user_id)
+    if not authorization:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        return extract_user_id(authorization)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+        ) from e
 
 
 async def user_by_id(
