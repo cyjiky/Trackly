@@ -11,7 +11,7 @@ from .crud import (
     tasks as tasks_crud,
     tasks_category as tasks_category_crud,
 )
-from api.utils.jwt import extract_user_id
+from auth.utils.jwt import extract_user_id
 
 SessionDependency = Annotated[AsyncSession, Depends(db_helper.session_getter)]
 

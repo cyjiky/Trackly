@@ -1,5 +1,5 @@
-from pydantic import BaseModel
+from auth.token_dto import TokenInfo
 
-class TokenInfo(BaseModel):
-    access_token: str
-    token_type: str
+__all__ = (
+    "TokenInfo",
+)

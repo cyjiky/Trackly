@@ -1,27 +1,66 @@
+from __future__ import annotations
+
 from datetime import datetime, timedelta, timezone
-from typing import TypedDict
+from typing import Any, TypedDict
 
 import jwt
 
 from core.config import settings
+from ..token_dto import TokenInfo
 
 BEARER_SCHEME = "Bearer"
 
 
 class JWTPayload(TypedDict):
     sub: str  # user id; PyJWT requires "sub" to be a string
+    email: str
     iat: int
     exp: int
 
 
-def issue_jwt(user_id: int) -> str:
+def encode_jwt(
+    payload: dict[str, Any] | JWTPayload,
+    private_key: str | None = None,
+    algorithm: str | None = None,
+) -> str:
+    key = private_key or settings.auth_jwt.private_key_path.read_text(encoding="utf-8")
+    alg = algorithm or settings.auth_jwt.algorithm
+    return jwt.encode(
+        payload,
+        key,
+        algorithm=alg,
+    )
+
+
+def decode_jwt(
+    token: str | bytes,
+    public_key: str | None = None,
+    algorithm: str | None = None,
+    options: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    key = public_key or settings.auth_jwt.public_key_path.read_text(encoding="utf-8")
+    alg = algorithm or settings.auth_jwt.algorithm
+    return jwt.decode(
+        token,
+        key,
+        algorithms=[alg],
+        options=options,
+    )
+
+
+def issue_jwt(user_id: int, email: str) -> TokenInfo | None:
     now = datetime.now(timezone.utc)
     payload: JWTPayload = {
         "sub": str(user_id),
+        "email": str(email),
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(minutes=settings.jwt.ttl_minutes)).timestamp()),
+        "exp": int((now + timedelta(minutes=settings.auth_jwt.ttl_minutes)).timestamp()),
     }
-    return jwt.encode(payload, settings.jwt.secret, algorithm=settings.jwt.algorithm)
+    token = encode_jwt(payload)
+    return TokenInfo(
+        access_token=token,
+        token_type=BEARER_SCHEME,
+    )
 
 
 def strip_bearer(authorization: str) -> str:
@@ -43,10 +82,8 @@ def extract_jwt(token: str) -> JWTPayload:
     Raises ValueError if the token is invalid or expired.
     """
     try:
-        return jwt.decode(
+        return decode_jwt(
             token,
-            settings.jwt.secret,
-            algorithms=[settings.jwt.algorithm],
             options={"require": ["sub", "iat", "exp"]},
         )
     except jwt.ExpiredSignatureError as e:
@@ -71,3 +108,16 @@ def check_jwt_validity(authorization: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+__all__ = (
+    "BEARER_SCHEME",
+    "JWTPayload",
+    "encode_jwt",
+    "decode_jwt",
+    "issue_jwt",
+    "strip_bearer",
+    "extract_jwt",
+    "extract_user_id",
+    "check_jwt_validity",
+)
