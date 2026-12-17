@@ -4,8 +4,8 @@ from api.dependencies import (
     CurrentUserId,
     SessionDependency,
     TaskCategoryById,
-    raise_forbidden,
 )
+from core.exceptions import ForbiddenError
 from api.crud import tasks_category as crud
 from api.dtos import (
     TaskCategoryCreateDTO,
@@ -77,7 +77,7 @@ async def update_task_category(
     task_category_update: TaskCategoryUpdateDTO,
 ) -> TaskCategoryResponseDTO:
     if task_category.creator_id != user_id:
-        raise_forbidden()
+        raise ForbiddenError(reason="Only the category creator can modify it")
     return await crud.update_task_category(
         session=session,
         task_category=task_category,
@@ -96,7 +96,7 @@ async def delete_task_category(
     user_id: CurrentUserId,
 ) -> None:
     if task_category.creator_id != user_id:
-        raise_forbidden()
+        raise ForbiddenError(reason="Only the category creator can modify it")
     await crud.delete_task_category(
         session=session,
         task_category=task_category,

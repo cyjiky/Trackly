@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.path_params import IdPath
 from auth.utils import jwt_utils as auth_utils
 from core.config import settings
-from core.exceptions import NotFoundError
+from core.exceptions import NotFoundError, UnauthorizedError
 from core.models import User, Task, TaskCategory, db_helper
 from .crud import (
     users as users_crud,
@@ -20,21 +20,7 @@ oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl=f"{settings.api.prefix}{settings.api.auth}/login",
 )
 
-SessionDependency = Annotated[AsyncSession, Depends(db_helper.session_getter)]
-
-
-def raise_not_found(name: str, obj: int | str) -> None:
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"{name} with id={obj} not found",
-    )
-
-
-def raise_forbidden(detail: str = "Not enough permissions") -> None:
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail=detail,
-    )
+type SessionDependency = Annotated[AsyncSession, Depends(db_helper.session_getter)]
 
 
 async def validate_auth_user(
@@ -47,11 +33,7 @@ async def validate_auth_user(
         password=form_data.password,
     )
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise UnauthorizedError(reason="Invalid username or password")
     return user
 
 
@@ -64,10 +46,9 @@ def get_current_token_payload(
             options={"require": ["sub", "iat", "exp"]},
         )
     except InvalidTokenError as e:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-            headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+        raise UnauthorizedError(
+            reason="Invalid or expired token",
+            invalid_token=True,
         ) from e
     return payload
 
@@ -80,10 +61,9 @@ async def get_current_auth_user(
     if sub is not None and sub.isdigit():
         if user := await users_crud.get_user(session=session, user_id=int(sub)):
             return user
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Token invalid (user not found)",
-        headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+    raise UnauthorizedError(
+        reason="Invalid or expired token",
+        invalid_token=True,
     )
 
 
@@ -149,8 +129,6 @@ __all__ = (
     "user_by_id",
     "TaskById",
     "task_by_id",
-    "raise_not_found",
-    "raise_forbidden",
     "task_category_by_id",
     "TaskCategoryById",
 )

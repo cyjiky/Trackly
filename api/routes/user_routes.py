@@ -4,7 +4,6 @@ from api.dependencies import (
     CurrentUserId,
     SessionDependency,
     UserById,
-    raise_forbidden,
 )
 from api.crud import users as users_crud
 from api.dtos import (
@@ -50,17 +49,15 @@ async def get_user(
 
 
 @router.patch(
-    '/{user_id}/',
+    '/',
     response_model=UserResponseDTO,
 )
 async def update_user(
     session: SessionDependency,
-    user: UserById,
     current_user_id: CurrentUserId,
     user_update: UserUpdateDTO,
 ) -> UserResponseDTO:
-    if user.id != current_user_id:
-        raise_forbidden()
+    user = await users_crud.get_user(session, user_id=current_user_id)
     return await users_crud.update_user(
         session=session,
         user=user,
@@ -70,14 +67,12 @@ async def update_user(
 
 
 @router.delete(
-    '/{user_id}/',
+    '/',
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_user(
     session: SessionDependency,
-    user: UserById,
     current_user_id: CurrentUserId,
 ) -> None:
-    if user.id != current_user_id:
-        raise_forbidden()
+    user = await users_crud.get_user(session, user_id=current_user_id)
     await users_crud.delete_user(session=session, user=user)

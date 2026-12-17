@@ -51,6 +51,7 @@ def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         status_code=exc.status_code,
         message=exc.message,
         details=exc.details,
+        headers=exc.headers,
     )
 
 
