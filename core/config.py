@@ -1,5 +1,8 @@
-from pydantic import BaseModel, Field, PostgresDsn, model_validator
+from pathlib import Path
+from pydantic import BaseModel, Field, PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).parent.parent
 
 class RunConfig(BaseModel):
     host: str = '0.0.0.0'
@@ -30,10 +33,12 @@ class DatabaseConfig(BaseModel):
 class APIConfig(BaseModel):
     page_size: int = Field(default=20, ge=1)
 
-# class JWTConfig(BaseModel):
-#     secret: str = Field(min_length=32)
-#     algorithm: str = 'HS256'
-#     ttl_minutes: int = Field(default=60, ge=1)
+# https://pyjwt.readthedocs.io/en/latest/usage.html#encoding-decoding-tokens-with-rs256-rsa
+class JWTConfig(BaseModel):
+    private_key_path: Path = BASE_DIR / 'certs' / 'private.pem'
+    public_key_path: Path = BASE_DIR / 'certs' / 'public.pem'
+    algorithm: str = 'RS256'
+    ttl_minutes: int = Field(default=15, ge=1)
 
 # https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/
 class Setting(BaseSettings):
@@ -48,6 +53,6 @@ class Setting(BaseSettings):
     api: ApiPrefix = ApiPrefix()
     pagination: APIConfig = APIConfig()
     db: DatabaseConfig
-    # jwt: JWTConfig
+    auth_jwt: JWTConfig = JWTConfig()
 
 settings = Setting()
