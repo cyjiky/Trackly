@@ -28,7 +28,7 @@ async def test_crud_create_and_get_task(
     assert created.timezone == "Etc/UTC"
     assert created.deleted_at is None
     assert await tasks_crud.get_task(session=session, task_id=created.id) is created
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -37,6 +37,8 @@ async def test_crud_get_task_respects_include_deleted(
     seeded_task: Task,
 ) -> None:
     await tasks_crud.delete_task(session=session, task=seeded_task, hard=False)
+    # Soft delete does not flush: commit like the request's session dependency does
+    await session.commit()
 
     assert await tasks_crud.get_task(session=session, task_id=seeded_task.id) is None
     found = await tasks_crud.get_task(
@@ -71,13 +73,14 @@ async def test_crud_get_tasks_filter_and_pagination(
 
 
 @pytest.mark.asyncio
-async def test_crud_update_task_partial_and_empty_skips_commit(
+async def test_crud_update_task_partial_and_empty_is_noop(
     session: AsyncSession,
     seeded_task: Task,
 ) -> None:
     with count_commits() as commits:
         unchanged = await tasks_crud.update_task(
             session=session,
+            user_id=seeded_task.creator_id,
             task=seeded_task,
             task_update=TaskUpdateDTO(),
             partial=True,
@@ -87,13 +90,14 @@ async def test_crud_update_task_partial_and_empty_skips_commit(
 
         updated = await tasks_crud.update_task(
             session=session,
+            user_id=seeded_task.creator_id,
             task=seeded_task,
             task_update=TaskUpdateDTO(status="IN_PROGRESS", priority=3),
             partial=True,
         )
     assert updated.status == "IN_PROGRESS"
     assert updated.priority == 3
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -105,11 +109,11 @@ async def test_crud_soft_delete_is_idempotent(
         await tasks_crud.delete_task(session=session, task=seeded_task, hard=False)
         first_deleted_at = seeded_task.deleted_at
         assert first_deleted_at is not None
-        assert commits.count == 1
+        assert commits.count == 0  # CRUD only flushes
 
         await tasks_crud.delete_task(session=session, task=seeded_task, hard=False)
     assert seeded_task.deleted_at == first_deleted_at
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -121,7 +125,7 @@ async def test_crud_hard_delete_removes_task(
         await tasks_crud.delete_task(session=session, task=seeded_task, hard=True)
 
     assert await session.get(Task, seeded_task.id) is None
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -134,6 +138,7 @@ async def test_task_by_id_not_found_and_soft_deleted(
     assert exc_info.value.status_code == 404
 
     await tasks_crud.delete_task(session=session, task=seeded_task, hard=False)
+    await session.commit()
     with pytest.raises(NotFoundError) as exc_info:
         await task_by_id(task_id=seeded_task.id, session=session)
     assert exc_info.value.status_code == 404

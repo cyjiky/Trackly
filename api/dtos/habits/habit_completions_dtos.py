@@ -14,7 +14,6 @@ HabitCompletionStatus = Literal[
 
 
 class HabitCompletionBase(BaseModel):
-    local_timestamp: date
     completed_at: datetime | None = None
     actual_value: int | None = Field(default=None, ge=0, le=32767)
     note: str | None = None
@@ -26,7 +25,6 @@ class HabitCompletionCreateDTO(HabitCompletionBase):
 
 
 class HabitCompletionUpdateDTO(BaseModel):
-    local_timestamp: date | None = None
     completed_at: datetime | None = None
     actual_value: int | None = Field(default=None, ge=0, le=32767)
     note: str | None = None
@@ -35,3 +33,5 @@ class HabitCompletionUpdateDTO(BaseModel):
 
 class HabitCompletionResponseDTO(HabitCompletionBase, IdMixin, BaseDTO):
     habit_id: int
+    # Not stored: the day of completed_at in the habit's timezone
+    local_timestamp: date | None = None

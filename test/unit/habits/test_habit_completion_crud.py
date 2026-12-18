@@ -21,7 +21,7 @@ async def test_crud_create_completion(
 ) -> None:
     completion_in = HabitCompletionCreateDTO(
         habit_id=seeded_habit.id,
-        local_timestamp=date(2026, 12, 5),
+        completed_at=datetime(2026, 12, 5, 7, 30, tzinfo=timezone.utc),
         actual_value=30,
         note="Felt great",
         status="PARTIALLY_COMPLETED",
@@ -31,13 +31,13 @@ async def test_crud_create_completion(
 
     assert created.id == 1
     assert created.habit_id == seeded_habit.id
+    assert created.completed_at == datetime(2026, 12, 5, 7, 30, tzinfo=timezone.utc)
+    # Not stored: the day of completed_at in the habit's timezone (Etc/UTC)
     assert created.local_timestamp == date(2026, 12, 5)
     assert created.actual_value == 30
     assert created.note == "Felt great"
     assert created.status == "PARTIALLY_COMPLETED"
-    # completed_at not given: filled in by the model default
-    assert created.completed_at is not None
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -49,11 +49,42 @@ async def test_crud_create_completion_defaults(
     created = await habits_crud.create_completion(
         session,
         seeded_user.id,
-        HabitCompletionCreateDTO(habit_id=seeded_habit.id, local_timestamp=date(2026, 12, 5)),
+        HabitCompletionCreateDTO(habit_id=seeded_habit.id),
     )
     assert created.status == "COMPLETED"
     assert created.actual_value is None
     assert created.note is None
+    # completed_at not given: filled in by the model default (now, UTC)
+    assert created.completed_at is not None
+    assert created.local_timestamp == created.completed_at.astimezone(timezone.utc).date()
+
+
+@pytest.mark.asyncio
+async def test_crud_completion_local_timestamp_uses_habit_timezone(
+    session: AsyncSession,
+    seeded_user: User,
+) -> None:
+    # 02:00 UTC on Dec 5 is still Dec 4 in New York (UTC-5)
+    habit = await seed_habit(session, creator_id=seeded_user.id, timezone="America/New_York")
+    created = await habits_crud.create_completion(
+        session,
+        seeded_user.id,
+        HabitCompletionCreateDTO(
+            habit_id=habit.id,
+            completed_at=datetime(2026, 12, 5, 2, 0, tzinfo=timezone.utc),
+        ),
+    )
+    assert created.local_timestamp == date(2026, 12, 4)
+
+    on_4th = await habits_crud.get_completions(
+        session, seeded_user.id, habit.id, PAGE,
+        date_from=date(2026, 12, 4), date_to=date(2026, 12, 4),
+    )
+    assert [c.id for c in on_4th] == [created.id]
+    on_5th = await habits_crud.get_completions(
+        session, seeded_user.id, habit.id, PAGE, date_from=date(2026, 12, 5)
+    )
+    assert on_5th == []
 
 
 @pytest.mark.asyncio
@@ -71,7 +102,7 @@ async def test_crud_create_completion_for_foreign_or_deleted_habit_not_found(
             await habits_crud.create_completion(
                 session,
                 seeded_user.id,
-                HabitCompletionCreateDTO(habit_id=habit_id, local_timestamp=date(2026, 12, 5)),
+                HabitCompletionCreateDTO(habit_id=habit_id),
             )
         assert commits.count == 0
 
@@ -85,9 +116,9 @@ async def test_crud_get_completions_filters_order_and_pagination(
     other_habit = await seed_habit(session, creator_id=seeded_user.id, name="Other")
     for day, status in [(1, "COMPLETED"), (3, "SKIPPED"), (5, "COMPLETED"), (7, "MISSED")]:
         await seed_habit_completion(
-            session, habit_id=seeded_habit.id, local_timestamp=date(2026, 12, day), status=status
+            session, habit_id=seeded_habit.id, completed_on=date(2026, 12, day), status=status
         )
-    await seed_habit_completion(session, habit_id=other_habit.id, local_timestamp=date(2026, 12, 2))
+    await seed_habit_completion(session, habit_id=other_habit.id, completed_on=date(2026, 12, 2))
 
     def days(completions) -> list[int]:
         return [c.local_timestamp.day for c in completions]
@@ -130,9 +161,10 @@ async def test_crud_delete_completion_hard(
 ) -> None:
     with count_commits() as commits:
         await habits_crud.delete_completion(session, seeded_user.id, seeded_completion.id)
+    await session.commit()
 
     assert await session.get(HabitCompletions, seeded_completion.id) is None
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
     with pytest.raises(NotFoundError):
         await habits_crud.delete_completion(session, seeded_user.id, seeded_completion.id)
@@ -158,6 +190,7 @@ async def test_get_completion_or_404_hidden_when_habit_soft_deleted(
     seeded_completion: HabitCompletions,
 ) -> None:
     await habits_crud.delete_habit(session, seeded_user.id, seeded_habit.id)
+    await session.commit()
     with pytest.raises(NotFoundError) as exc_info:
         await habits_crud.get_completion_or_404(session, seeded_completion.id, seeded_user.id)
     assert exc_info.value.status_code == 404

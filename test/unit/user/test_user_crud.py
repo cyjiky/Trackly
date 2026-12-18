@@ -25,7 +25,7 @@ async def test_crud_create_and_get_user(session: AsyncSession) -> None:
     assert created.password_hash != "secret_password"
     assert validate_password("secret_password", created.password_hash) is True
     assert await users_crud.get_user(session=session, user_id=created.id) is created
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -103,7 +103,7 @@ async def test_crud_get_all_users(
 
 
 @pytest.mark.asyncio
-async def test_crud_update_user_partial_password_and_empty_skips_commit(
+async def test_crud_update_user_partial_password_and_empty_is_noop(
     session: AsyncSession,
     seeded_user: User,
 ) -> None:
@@ -127,7 +127,7 @@ async def test_crud_update_user_partial_password_and_empty_skips_commit(
     assert updated.name == "Alice New"
     assert updated.password_hash != old_hash
     assert validate_password("new_password_123", updated.password_hash) is True
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -139,7 +139,7 @@ async def test_crud_delete_user(
         await users_crud.delete_user(session=session, user=seeded_user)
 
     assert await session.get(User, seeded_user.id) is None
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio

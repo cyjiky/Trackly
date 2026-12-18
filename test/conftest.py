@@ -14,7 +14,7 @@ import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
@@ -75,10 +75,13 @@ from core.models import (  # noqa: E402
     HabitCompletions,
     Habits,
     HabitsCategories,
+    HabitWeekday,
     Task,
     TaskCategory,
     User,
+    Weekdays,
     Workspace,
+    WorkspaceMembers,
     db_helper,
 )
 from main import app  # noqa: E402
@@ -90,8 +93,16 @@ TASK_CATEGORIES_URL = f"{settings.api.prefix}{settings.api.tasks}/category/"
 HABITS_URL = f"{settings.api.prefix}{settings.api.habits}/"
 HABIT_CATEGORIES_URL = f"{settings.api.prefix}{settings.api.habits}/category"
 HABIT_COMPLETIONS_URL = f"{settings.api.prefix}{settings.api.habits}/completion"
+OLAP_URL = f"{settings.api.prefix}{settings.api.olap}"
 
-_ALL_TABLES = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+# Lookup tables are filled once per run (like their migrations do) and kept
+_LOOKUP_TABLES = {Weekdays.__tablename__}
+_ALL_TABLES = ", ".join(
+    f'"{t.name}"' for t in Base.metadata.sorted_tables if t.name not in _LOOKUP_TABLES
+)
+WEEKDAY_NAMES = (
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+)
 
 
 # ---------- Database lifecycle ----------
@@ -121,6 +132,14 @@ async def _prepare_test_database() -> None:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.drop_all)
             await conn.run_sync(Base.metadata.create_all)
+            # Same rows as the 1NF habits migration inserts
+            await conn.execute(
+                text("INSERT INTO weekdays (weekday, name) VALUES (:weekday, :name)"),
+                [
+                    {"weekday": number, "name": name}
+                    for number, name in enumerate(WEEKDAY_NAMES, start=1)
+                ],
+            )
     finally:
         await engine.dispose()
 
@@ -167,11 +186,21 @@ def session(db_session: AsyncSession) -> AsyncSession:
 async def client_fastAPI(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> AsyncIterator[httpx.AsyncClient]:
-    """Async test client; every request gets its own session on the test DB."""
+    """Async test client; every request gets its own session on the test DB.
+
+    Like ``db_helper.session_getter``: CRUD functions only flush, and the
+    request's session commits once at the end, or rolls back on an error.
+    """
 
     async def _override_session() -> AsyncIterator[AsyncSession]:
         async with session_factory() as session:
-            yield session
+            try:
+                yield session
+            except BaseException:
+                await session.rollback()
+                raise
+            else:
+                await session.commit()
 
     app.dependency_overrides[db_helper.session_getter] = _override_session
     transport = httpx.ASGITransport(app=app)
@@ -197,8 +226,11 @@ class CommitCounter:
 def count_commits() -> Iterator[CommitCounter]:
     """Count commits made by any session (test or app) inside the block.
 
+    CRUD functions only flush, so a direct CRUD call commits nothing; a
+    successful request commits once (in the session dependency).
+
     with count_commits() as commits:
-        await tasks_crud.update_task(...)
+        await client.patch(...)
     assert commits.count == 1
     """
     counter = CommitCounter()
@@ -249,9 +281,30 @@ async def seed_workspace(
     description: str | None = None,
     status: str = "ACTIVE",
 ) -> Workspace:
+    """Workspace plus its owner: a workspace_members row with role OWNER."""
+    workspace = Workspace(name=name, description=description, status=status)
+    session.add(workspace)
+    await session.flush()
+    session.add(
+        WorkspaceMembers(workspace_id=workspace.id, user_id=owner_id, role="OWNER")
+    )
+    await session.commit()
+    return workspace
+
+
+async def seed_workspace_member(
+    session: AsyncSession,
+    *,
+    workspace_id: int,
+    user_id: int,
+    role: str = "MEMBER",
+    status: str = "ACTIVE",
+) -> WorkspaceMembers:
     return await _save(
         session,
-        Workspace(owner_id=owner_id, name=name, description=description, status=status),
+        WorkspaceMembers(
+            workspace_id=workspace_id, user_id=user_id, role=role, status=status
+        ),
     )
 
 
@@ -345,7 +398,11 @@ async def seed_habit(
             description=description,
             category_id=category_id,
             timezone=timezone,
-            frequency_days=frequency_days or [1, 2, 3, 4, 5, 6, 7],
+            # frequency_days is read-only now: the days are habit_weekdays rows
+            weekdays=[
+                HabitWeekday(weekday=day)
+                for day in sorted(frequency_days or [1, 2, 3, 4, 5, 6, 7])
+            ],
             status=status,
             start_day=start_day,
             end_day=end_day,
@@ -358,21 +415,80 @@ async def seed_habit_completion(
     session: AsyncSession,
     *,
     habit_id: int,
-    local_timestamp: date = date(2026, 12, 1),
+    completed_on: date = date(2026, 12, 1),
     status: str = "COMPLETED",
     actual_value: int | None = None,
     note: str | None = None,
 ) -> HabitCompletions:
+    """Completion at 08:00 UTC on ``completed_on``.
+
+    habit_completions has no local_timestamp column anymore: the day comes
+    from completed_at.
+    """
     return await _save(
         session,
         HabitCompletions(
             habit_id=habit_id,
-            local_timestamp=local_timestamp,
+            completed_at=datetime.combine(completed_on, time(8, 0), tzinfo=UTC),
             status=status,
             actual_value=actual_value,
             note=note,
         ),
     )
+
+
+async def seed_task_load_scenario(
+    session: AsyncSession, *, owner: User, member: User
+) -> tuple[Workspace, User]:
+    """Workspace for the task-load OLAP query; returns it and a third member.
+
+    Members: owner (OWNER, added by seed_workspace), member (ACTIVE),
+    archived (ARCHIVED, no name).
+    Expected rows for the workspace:
+        owner:    assigned 3, created 2
+        member:   assigned 1, created 2
+        archived: assigned 0, created 1
+    average assigned = 4 / 3
+    """
+    archived = await seed_user(
+        session,
+        nickname="carol_dev",
+        email="carol@example.com",
+        name=None,
+        phone_number=None,
+    )
+    workspace = await seed_workspace(session, owner_id=owner.id, name="Load WS")
+    other_workspace = await seed_workspace(session, owner_id=owner.id, name="Other WS")
+
+    await seed_workspace_member(session, workspace_id=workspace.id, user_id=member.id)
+    await seed_workspace_member(
+        session, workspace_id=workspace.id, user_id=archived.id, status="ARCHIVED"
+    )
+    await seed_workspace_member(session, workspace_id=other_workspace.id, user_id=member.id)
+
+    ws = workspace.id
+    # Assigned to owner: 3 live (2 created by member, 1 by owner) + 1 soft-deleted
+    await seed_task(session, creator_id=member.id, assignee_id=owner.id, workspace_id=ws)
+    await seed_task(session, creator_id=member.id, assignee_id=owner.id, workspace_id=ws)
+    await seed_task(session, creator_id=owner.id, assignee_id=owner.id, workspace_id=ws)
+    await seed_task(
+        session,
+        creator_id=owner.id,
+        assignee_id=owner.id,
+        workspace_id=ws,
+        deleted_at=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    # Assigned to member: 1, created by owner
+    await seed_task(session, creator_id=owner.id, assignee_id=member.id, workspace_id=ws)
+    # Unassigned, created by the archived member
+    await seed_task(session, creator_id=archived.id, workspace_id=ws)
+    # Other workspace and personal tasks must not count
+    await seed_task(
+        session, creator_id=member.id, assignee_id=member.id, workspace_id=other_workspace.id
+    )
+    await seed_task(session, creator_id=owner.id, assignee_id=owner.id)
+
+    return workspace, archived
 
 
 # ---------- Auth ----------

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -52,7 +52,7 @@ async def test_create_completion_success(
 ) -> None:
     payload = {
         "habit_id": seeded_habit.id,
-        "local_timestamp": "2026-12-05",
+        "completed_at": "2026-12-05T07:30:00Z",
         "actual_value": 30,
         "note": "Felt great",
         "status": "PARTIALLY_COMPLETED",
@@ -65,9 +65,15 @@ async def test_create_completion_success(
     assert response.status_code == 201
     data = response.json()
     assert data["id"] == 1
-    for key, value in payload.items():
-        assert data[key] == value
-    assert data["completed_at"] is not None
+    assert data["habit_id"] == seeded_habit.id
+    assert data["actual_value"] == 30
+    assert data["note"] == "Felt great"
+    assert data["status"] == "PARTIALLY_COMPLETED"
+    assert datetime.fromisoformat(data["completed_at"]) == datetime(
+        2026, 12, 5, 7, 30, tzinfo=UTC
+    )
+    # Not stored: the day of completed_at in the habit's timezone (Etc/UTC)
+    assert data["local_timestamp"] == "2026-12-05"
     assert commits.count == 1
 
 
@@ -79,7 +85,7 @@ async def test_create_completion_defaults(
 ) -> None:
     response = await client_fastAPI.post(
         HABIT_COMPLETIONS_URL,
-        json={"habit_id": seeded_habit.id, "local_timestamp": "2026-12-05"},
+        json={"habit_id": seeded_habit.id},
         headers=auth_user_headers,
     )
     assert response.status_code == 201
@@ -87,26 +93,55 @@ async def test_create_completion_defaults(
     assert data["status"] == "COMPLETED"
     assert data["actual_value"] is None
     assert data["note"] is None
-    assert data["completed_at"] is not None
+    # completed_at defaults to now; local_timestamp is its day in UTC
+    completed_at = datetime.fromisoformat(data["completed_at"])
+    assert data["local_timestamp"] == completed_at.astimezone(UTC).date().isoformat()
 
 
 @pytest.mark.asyncio
-async def test_create_completion_with_explicit_completed_at(
+async def test_create_completion_local_timestamp_uses_habit_timezone(
+    session: AsyncSession,
+    seeded_user: User,
+    auth_user_headers: dict[str, str],
+    client_fastAPI: httpx.AsyncClient,
+) -> None:
+    # 02:00 UTC on Dec 5 is still Dec 4 in New York (UTC-5)
+    habit = await seed_habit(session, creator_id=seeded_user.id, timezone="America/New_York")
+    response = await client_fastAPI.post(
+        HABIT_COMPLETIONS_URL,
+        json={"habit_id": habit.id, "completed_at": "2026-12-05T02:00:00Z"},
+        headers=auth_user_headers,
+    )
+    assert response.status_code == 201
+    assert response.json()["local_timestamp"] == "2026-12-04"
+
+    listed = await client_fastAPI.get(
+        completions_url(habit.id),
+        params={"date_from": "2026-12-04", "date_to": "2026-12-04"},
+        headers=auth_user_headers,
+    )
+    assert listed.status_code == 200
+    assert [c["local_timestamp"] for c in listed.json()] == ["2026-12-04"]
+
+
+@pytest.mark.asyncio
+async def test_create_completion_ignores_client_local_timestamp(
     seeded_habit: Habits,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
+    # local_timestamp is derived, so a value sent by the client has no effect
     response = await client_fastAPI.post(
         HABIT_COMPLETIONS_URL,
         json={
             "habit_id": seeded_habit.id,
-            "local_timestamp": "2026-12-05",
-            "completed_at": "2026-12-05T07:30:00",
+            "completed_at": "2026-12-05T07:30:00Z",
+            "local_timestamp": "2020-01-01",
         },
         headers=auth_user_headers,
     )
     assert response.status_code == 201
-    assert response.json()["completed_at"].startswith("2026-12-05T07:30:00")
+    assert response.json()["local_timestamp"] == "2026-12-05"
 
 
 @pytest.mark.asyncio
@@ -114,12 +149,12 @@ async def test_create_completion_with_explicit_completed_at(
     "bad_payload",
     [
         {},
-        {"local_timestamp": "2026-12-05"},
-        {"habit_id": 1},
-        {"habit_id": 1, "local_timestamp": "not-a-date"},
-        {"habit_id": 1, "local_timestamp": "2026-12-05", "status": "DONE"},
-        {"habit_id": 1, "local_timestamp": "2026-12-05", "actual_value": -1},
-        {"habit_id": 1, "local_timestamp": "2026-12-05", "actual_value": 32768},
+        {"completed_at": "2026-12-05T07:30:00Z"},
+        {"habit_id": "abc"},
+        {"habit_id": 1, "completed_at": "not-a-date"},
+        {"habit_id": 1, "status": "DONE"},
+        {"habit_id": 1, "actual_value": -1},
+        {"habit_id": 1, "actual_value": 32768},
     ],
 )
 async def test_create_completion_validation_bounds(
@@ -142,7 +177,7 @@ async def test_create_completion_for_other_users_habit_not_found(
 ) -> None:
     response = await client_fastAPI.post(
         HABIT_COMPLETIONS_URL,
-        json={"habit_id": seeded_habit.id, "local_timestamp": "2026-12-05"},
+        json={"habit_id": seeded_habit.id},
         headers=other_user_headers,
     )
     assert response.status_code == 404
@@ -155,7 +190,7 @@ async def test_create_completion_for_missing_habit_not_found(
 ) -> None:
     response = await client_fastAPI.post(
         HABIT_COMPLETIONS_URL,
-        json={"habit_id": 9999, "local_timestamp": "2026-12-05"},
+        json={"habit_id": 9999},
         headers=auth_user_headers,
     )
     assert response.status_code == 404
@@ -175,9 +210,9 @@ async def test_get_completions_filters_order_and_pagination(
     other_habit = await seed_habit(session, creator_id=seeded_user.id, name="Other")
     for day, status in [(1, "COMPLETED"), (3, "SKIPPED"), (5, "COMPLETED"), (7, "MISSED")]:
         await seed_habit_completion(
-            session, habit_id=seeded_habit.id, local_timestamp=date(2026, 12, day), status=status
+            session, habit_id=seeded_habit.id, completed_on=date(2026, 12, day), status=status
         )
-    await seed_habit_completion(session, habit_id=other_habit.id, local_timestamp=date(2026, 12, 2))
+    await seed_habit_completion(session, habit_id=other_habit.id, completed_on=date(2026, 12, 2))
 
     url = completions_url(seeded_habit.id)
 

@@ -43,7 +43,7 @@ async def test_crud_create_and_get_habit(
     assert created.status == "DRAFT"
     assert created.start_day == date(2026, 12, 1)
     assert created.end_day == date(2026, 12, 31)
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
     fetched = await habits_crud.get_habit_or_404(session, created.id, seeded_user.id)
     assert fetched.id == created.id
@@ -170,7 +170,7 @@ async def test_crud_update_habit_partial(
     assert updated.category.id == seeded_habit_category.id
     assert updated.name == "Morning run"
     assert updated.description == "5 km before work"
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -224,11 +224,13 @@ async def test_crud_delete_habit_soft(
 ) -> None:
     with count_commits() as commits:
         await habits_crud.delete_habit(session, seeded_user.id, seeded_habit.id)
+    # Commit like the request's session dependency does
+    await session.commit()
 
     stored = await session.get(Habits, seeded_habit.id, populate_existing=True)
     assert stored is not None
     assert stored.deleted_at is not None
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
     with pytest.raises(NotFoundError):
         await habits_crud.delete_habit(session, seeded_user.id, seeded_habit.id)

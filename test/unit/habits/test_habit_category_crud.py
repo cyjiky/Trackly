@@ -32,7 +32,7 @@ async def test_crud_create_and_get_habit_category(
         await habits_crud.get_category_or_404(session, created.id, seeded_user.id)
         is created
     )
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -95,7 +95,7 @@ async def test_crud_update_habit_category_partial(
     assert updated.name == "Sport"
     assert updated.color == "#fff9e2"
     assert updated.updated_at >= before
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -129,6 +129,8 @@ async def test_crud_delete_habit_category_soft_and_detaches_habits(
         await habits_crud.delete_category(
             session, seeded_user.id, seeded_habit_category.id
         )
+    # Commit like the request's session dependency does
+    await session.commit()
 
     category = await session.get(
         HabitsCategories, seeded_habit_category.id, populate_existing=True
@@ -137,7 +139,7 @@ async def test_crud_delete_habit_category_soft_and_detaches_habits(
     assert category.deleted_at is not None
     refreshed = await session.get(Habits, habit.id, populate_existing=True)
     assert refreshed.category_id is None
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
     with pytest.raises(NotFoundError):
         await habits_crud.get_category_or_404(
@@ -152,6 +154,7 @@ async def test_crud_delete_habit_category_twice_not_found(
     seeded_habit_category: HabitsCategories,
 ) -> None:
     await habits_crud.delete_category(session, seeded_user.id, seeded_habit_category.id)
+    await session.commit()
     with pytest.raises(NotFoundError):
         await habits_crud.delete_category(
             session, seeded_user.id, seeded_habit_category.id

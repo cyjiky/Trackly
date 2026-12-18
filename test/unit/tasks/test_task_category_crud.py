@@ -37,7 +37,7 @@ async def test_crud_create_and_get_task_category(
         )
         is created
     )
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -83,6 +83,7 @@ async def test_crud_update_task_category_partial(
     with count_commits() as commits:
         updated = await categories_crud.update_task_category(
             session=session,
+            user_id=seeded_category.creator_id,
             task_category=seeded_category,
             task_category_update=TaskCategoryUpdateDTO(name="Urgent", color="#FF0000"),
             partial=True,
@@ -90,7 +91,7 @@ async def test_crud_update_task_category_partial(
 
     assert updated.name == "Urgent"
     assert updated.color == "#FF0000"
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
@@ -105,7 +106,7 @@ async def test_crud_delete_task_category(
         )
 
     assert await session.get(TaskCategory, seeded_category.id) is None
-    assert commits.count == 1
+    assert commits.count == 0  # CRUD only flushes
 
 
 @pytest.mark.asyncio
