@@ -4,7 +4,8 @@ from sqlalchemy import Row, RowMapping, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions import NotFoundError
-from core.models import HabitCompletions, Habits
+from core.models import HabitCompletions, Habits, Task, User
+from utils import utc_now
 
 
 # ---------- Helpers ----------
@@ -72,8 +73,55 @@ async def user_task_load_over_workspace(
         await session.execute(query, {"workspace_id": workspace_id})
     ).mappings().all()
 
+
+async def workspace_task_status_distribution(
+    session: AsyncSession, workspace_id: int, user_id: int
+) -> Sequence[RowMapping]:
+    await ensure_workspace_member_or_404(session, workspace_id, user_id)
+
+    query = (
+        select(
+            Task.status.label("status"),
+            func.count(Task.id).label("tasks"),
+        )
+        .where(
+            Task.workspace_id == workspace_id,
+            Task.deleted_at.is_(None),
+        )
+        .group_by(Task.status)
+        .order_by(Task.status)
+    )
+    return (await session.execute(query)).mappings().all()
+
+
+async def overdue_tasks_by_assignee(
+    session: AsyncSession, workspace_id: int, user_id: int
+) -> Sequence[RowMapping]:
+    await ensure_workspace_member_or_404(session, workspace_id, user_id)
+
+    query = (
+        select(
+            User.name.label("name"),
+            User.email.label("email"),
+            func.count(Task.id).label("overdue_tasks"),
+        )
+        .join(Task, Task.assignee_id == User.id)
+        .where(
+            Task.workspace_id == workspace_id,
+            Task.deleted_at.is_(None),
+            Task.deadline.is_not(None),
+            Task.deadline < utc_now(),
+            Task.status != "DONE",
+        )
+        .group_by(User.id, User.name, User.email)
+        .order_by(User.id)
+    )
+    return (await session.execute(query)).mappings().all()
+
 __all__ = (
     'ensure_workspace_member_or_404',
     'habit_completions_status_distribution',
     'user_task_load_over_workspace',
+    'workspace_task_status_distribution',
+    'overdue_tasks_by_assignee',
 )
