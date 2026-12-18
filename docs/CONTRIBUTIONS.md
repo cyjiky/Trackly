@@ -10,10 +10,6 @@
 - TODO
 
 ## Учасник 2: Прокопцов Кірілл
-<<<<<<< HEAD
-
-- TODO
-=======
 Реалізовано та протестовано функціональність workspace і workspace_members (моделі, DTO, CRUD у api/crud/workspaces.py з лімітом 5 активних просторів, передачею володіння, захистом OWNER 409, каскадним soft delete і зняттям assignee_id, а також роути /api/workspaces/{workspace_id}/members...), додано OLAP-звіти workspaceTaskStatusDistribution і overdueTasksByAssignee, оформлено Gherkin-сценарії в docs/scenarios/ і покрито зміни 26 тестами.
 
 ### Коміти
@@ -33,4 +29,3 @@
 | 7e6a5a0 | olap, adapt_project_for_gherkin | Реалізовано OLAP-звіти workspace |
 | 6858111 | adapt_project_for_gherkin | Доповнено CRUD/роути workspace і members та DTO відповідно до сценаріїв |
 | 7b8ba38 | test_cases | Додано тести workspace і workspace members  |
->>>>>>> 669639f (Update CONTRIBUTIONS.md for Kirill)
