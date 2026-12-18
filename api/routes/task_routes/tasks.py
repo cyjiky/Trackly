@@ -79,6 +79,7 @@ async def update_task(
         raise ForbiddenError(reason="Only the task creator can modify it")
     return await crud.update_task(
         session=session,
+        user_id=user_id,
         task=task,
         task_update=task_update,
         partial=True,
