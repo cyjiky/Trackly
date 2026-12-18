@@ -16,4 +16,4 @@ COPY . .
 
 EXPOSE 8000
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["sh", "-c", "mkdir -p certs && ([ -f certs/private.pem ] || (openssl genrsa -out certs/private.pem 2048 && openssl rsa -in certs/private.pem -outform PEM -pubout -out certs/public.pem)) && alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000 --reload"]
