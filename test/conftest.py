@@ -18,21 +18,23 @@ if not Path(".env").exists():
 
 from auth import hash_password, issue_jwt
 from core.config import settings
-from core.models import User, db_helper
+from core.models import Task, TaskCategory, User, db_helper
 from main import app
 from utils import utc_now
 
 AUTH_URL = f"{settings.api.prefix}{settings.api.auth}"
 USERS_URL = f"{settings.api.prefix}{settings.api.users}/"
+TASKS_URL = f"{settings.api.prefix}{settings.api.tasks}/"
+TASK_CATEGORIES_URL = f"{settings.api.prefix}{settings.api.tasks}/category/"
 
 
 class _ScalarResult:
     """Minimal stand-in for SQLAlchemy ScalarResult returned by session.scalars()."""
 
-    def __init__(self, items: list[User]) -> None:
+    def __init__(self, items: list[Any]) -> None:
         self._items = items
 
-    def all(self) -> list[User]:
+    def all(self) -> list[Any]:
         return list(self._items)
 
 
@@ -44,11 +46,35 @@ class MockAsyncSession:
     """
 
     def __init__(self) -> None:
-        self._users: dict[int, User] = {}
-        self._pending_add: list[User] = []
-        self._pending_delete: list[User] = []
-        self._next_id = 1
+        self._tables: dict[type[Any], dict[int, Any]] = {
+            User: {},
+            Task: {},
+            TaskCategory: {},
+        }
+        self._next_ids: dict[type[Any], int] = {
+            User: 1,
+            Task: 1,
+            TaskCategory: 1,
+        }
+        self._pending_add: list[Any] = []
+        self._pending_delete: list[Any] = []
         self.commit_count = 0
+
+    def _insert(self, instance: Any) -> Any:
+        model = type(instance)
+        table = self._tables[model]
+        now = utc_now()
+        if getattr(instance, "id", None) is None:
+            instance.id = self._next_ids[model]
+            self._next_ids[model] += 1
+        if getattr(instance, "created_at", None) is None:
+            instance.created_at = now
+        if getattr(instance, "updated_at", None) is None:
+            instance.updated_at = now
+        if hasattr(model, "deleted_at") and not hasattr(instance, "deleted_at"):
+            instance.deleted_at = None
+        table[instance.id] = instance
+        return instance
 
     def seed_user(
         self,
@@ -60,21 +86,63 @@ class MockAsyncSession:
         phone_number: str | None = "+380991112233",
         timezone: str = "Europe/Kyiv",
     ) -> User:
-        now = utc_now()
         user = User(
-            id=self._next_id,
             name=name,
             nickname=nickname,
             phone_number=phone_number,
             email=email,
             timezone=timezone,
             password_hash=hash_password(password),
-            created_at=now,
-            updated_at=now,
         )
-        self._users[user.id] = user
-        self._next_id += 1
-        return user
+        return self._insert(user)
+
+    def seed_task(
+        self,
+        *,
+        creator_id: int,
+        name: str = "Write unit tests",
+        description: str | None = "Cover task endpoints",
+        assignee_id: int | None = None,
+        workspace_id: int | None = None,
+        category_id: int | None = None,
+        timezone: str = "Etc/UTC",
+        status: str = "OPEN",
+        priority: int | None = 1,
+        deadline: Any = None,
+        deleted_at: Any = None,
+    ) -> Task:
+        task = Task(
+            creator_id=creator_id,
+            assignee_id=assignee_id,
+            workspace_id=workspace_id,
+            category_id=category_id,
+            name=name,
+            description=description,
+            timezone=timezone,
+            status=status,
+            priority=priority,
+            deadline=deadline,
+            deleted_at=deleted_at,
+        )
+        return self._insert(task)
+
+    def seed_task_category(
+        self,
+        *,
+        creator_id: int,
+        name: str = "Work",
+        color: str = "#f8f8f8",
+        workspace_id: int | None = None,
+        deleted_at: Any = None,
+    ) -> TaskCategory:
+        category = TaskCategory(
+            creator_id=creator_id,
+            workspace_id=workspace_id,
+            name=name,
+            color=color,
+            deleted_at=deleted_at,
+        )
+        return self._insert(category)
 
     def _raise_unique_violation(self, constraint_name: str) -> None:
         pg_err = Exception(constraint_name)
@@ -86,8 +154,8 @@ class MockAsyncSession:
         orig.__cause__ = pg_err
         raise IntegrityError("INSERT INTO users ...", {}, orig)
 
-    def _check_unique_constraints(self, candidate: User) -> None:
-        for existing in self._users.values():
+    def _check_user_unique_constraints(self, candidate: User) -> None:
+        for existing in self._tables[User].values():
             if existing.id == candidate.id:
                 continue
             if existing.email == candidate.email:
@@ -100,59 +168,89 @@ class MockAsyncSession:
             ):
                 self._raise_unique_violation("uq_users_phone_number")
 
-    def add(self, instance: User) -> None:
+    def _query_rows(self, stmt: Any) -> list[Any]:
+        entity = stmt.column_descriptions[0]["entity"]
+        compiled = stmt.compile()
+        sql = str(compiled)
+        params = compiled.params
+        rows = [self._tables[entity][oid] for oid in sorted(self._tables[entity])]
+
+        if entity is User:
+            email_val = next(
+                (v for k, v in params.items() if k.startswith("email")), None
+            )
+            nickname_val = next(
+                (v for k, v in params.items() if k.startswith("nickname")), None
+            )
+            if email_val is not None or nickname_val is not None:
+                rows = [
+                    u
+                    for u in rows
+                    if (email_val is not None and u.email == email_val)
+                    or (nickname_val is not None and u.nickname == nickname_val)
+                ]
+        else:
+            id_val = next((v for k, v in params.items() if k.startswith("id")), None)
+            creator_val = next(
+                (v for k, v in params.items() if k.startswith("creator_id")), None
+            )
+            workspace_val = next(
+                (v for k, v in params.items() if k.startswith("workspace_id")), None
+            )
+            if id_val is not None:
+                rows = [r for r in rows if r.id == id_val]
+            if creator_val is not None:
+                rows = [r for r in rows if r.creator_id == creator_val]
+            if workspace_val is not None:
+                rows = [r for r in rows if r.workspace_id == workspace_val]
+            if "deleted_at IS NULL" in sql:
+                rows = [r for r in rows if r.deleted_at is None]
+
+        offset = getattr(stmt, "_offset", None) or 0
+        limit = getattr(stmt, "_limit", None)
+        rows = rows[offset:]
+        if limit is not None:
+            rows = rows[:limit]
+        return rows
+
+    def add(self, instance: Any) -> None:
         self._pending_add.append(instance)
 
-    async def get(self, model: type[User], ident: int) -> User | None:
-        assert model is User
-        return self._users.get(ident)
+    async def get(self, model: type[Any], ident: int) -> Any | None:
+        return self._tables[model].get(ident)
 
-    async def scalar(self, stmt: Any) -> User | None:
-        params = stmt.compile().params
-        email_val = next((v for k, v in params.items() if k.startswith("email")), None)
-        nickname_val = next(
-            (v for k, v in params.items() if k.startswith("nickname")), None
-        )
-
-        for user in self._users.values():
-            if email_val is not None and user.email == email_val:
-                return user
-            if nickname_val is not None and user.nickname == nickname_val:
-                return user
-        return None
+    async def scalar(self, stmt: Any) -> Any | None:
+        rows = self._query_rows(stmt)
+        return rows[0] if rows else None
 
     async def scalars(self, stmt: Any) -> _ScalarResult:
-        return _ScalarResult([self._users[uid] for uid in sorted(self._users)])
+        return _ScalarResult(self._query_rows(stmt))
 
-    async def delete(self, instance: User) -> None:
+    async def delete(self, instance: Any) -> None:
         self._pending_delete.append(instance)
 
     async def commit(self) -> None:
         now = utc_now()
         try:
-            for user in self._pending_add:
-                self._check_unique_constraints(user)
-            for user in self._users.values():
-                self._check_unique_constraints(user)
+            for item in self._pending_add:
+                if isinstance(item, User):
+                    self._check_user_unique_constraints(item)
+            for user in self._tables[User].values():
+                self._check_user_unique_constraints(user)
 
-            for user in self._pending_add:
-                if getattr(user, "id", None) is None:
-                    user.id = self._next_id
-                    self._next_id += 1
-                if getattr(user, "created_at", None) is None:
-                    user.created_at = now
-                user.updated_at = now
-                self._users[user.id] = user
+            for item in self._pending_add:
+                self._insert(item)
+                item.updated_at = now
 
-            for user in self._pending_delete:
-                self._users.pop(user.id, None)
+            for item in self._pending_delete:
+                self._tables[type(item)].pop(item.id, None)
 
             self.commit_count += 1
         finally:
             self._pending_add.clear()
             self._pending_delete.clear()
 
-    async def refresh(self, instance: User) -> None:
+    async def refresh(self, instance: Any) -> None:
         if getattr(instance, "updated_at", None) is None:
             instance.updated_at = utc_now()
 
@@ -222,3 +320,28 @@ def seeded_user(db_mock: MockAsyncSession) -> User:
 @pytest.fixture
 def auth_user_headers(seeded_user: User) -> dict[str, str]:
     return auth_headers(seeded_user)
+
+
+@pytest.fixture
+def other_user(db_mock: MockAsyncSession) -> User:
+    return db_mock.seed_user(
+        nickname="bob_dev",
+        email="bob@example.com",
+        name="Bob",
+        phone_number=None,
+    )
+
+
+@pytest.fixture
+def other_user_headers(other_user: User) -> dict[str, str]:
+    return auth_headers(other_user)
+
+
+@pytest.fixture
+def seeded_task(db_mock: MockAsyncSession, seeded_user: User) -> Task:
+    return db_mock.seed_task(creator_id=seeded_user.id)
+
+
+@pytest.fixture
+def seeded_category(db_mock: MockAsyncSession, seeded_user: User) -> TaskCategory:
+    return db_mock.seed_task_category(creator_id=seeded_user.id)
