@@ -118,35 +118,47 @@ poetry run pytest test/unit/test_auth.py -v
 
 ## Структура проєкту
 
-```text
+```shell
 Trackly/
-  alembic/                - міграції БД
-  api/
-    crud/                 - запити до БД (users, tasks, habits, olap)
-    dtos/                 - Pydantic-схеми
-    routes/               - FastAPI-роутери
-    dependencies.py       - залежності (сесія БД, OAuth2/JWT, пошук сутностей)
-    exception_handling.py - обробники помилок
-    pagination.py         - пагінація
-    path_params.py        - валідатори path/query параметрів
-  auth/                   - утиліти JWT (RS256) і bcrypt, документація авторизації
-  core/
-    models/               - SQLAlchemy ORM-моделі та db_helper
-    config.py             - конфігурація проєкту
-    exceptions.py         - кастомні винятки
-  docs/                   - документація, ER-діаграма, Gherkin-сценарії, внесок команди
-  test/                     - unit та integration тести
-  utils/            - допоміжні функції
-  Containerfile     - Docker-образ
-  docker-compose.yml - app, PostgreSQL, pgAdmin
-  main.py           - точка входу FastAPI
-  pyproject.toml    - залежності Poetry і конфіг pytest
+├── alembic/                    # міграції БД
+├── api/
+│   ├── crud/                   # запити до БД (users, tasks, habits, workspaces, olap)
+│   ├── dtos/                   # Pydantic-схеми
+│   ├── routes/                 # FastAPI-роутери
+│   ├── dependencies.py         # залежності (сесія БД, OAuth2/JWT, пошук сутностей)
+│   ├── exception_handling.py   # обробники помилок
+│   ├── pagination.py           # пагінація
+│   └── path_params.py          # валідатори path/query параметрів
+├── auth/
+│   ├── utils/                  # утиліти JWT (RS256) і bcrypt
+│   ├── token_dto.py            # схема TokenInfo
+│   └── README.md               # документація авторизації
+├── core/
+│   ├── models/                 # SQLAlchemy ORM-моделі та db_helper
+│   ├── config.py               # конфігурація проєкту
+│   └── exceptions.py           # кастомні винятки
+├── docs/
+│   ├── scenarios/              # Gherkin-сценарії
+│   ├── CONTRIBUTIONS.md        # внесок команди
+│   ├── diagram.mmd             # ER-діаграма БД
+│   └── README-DEV.md           # довідник розробника
+├── test/
+│   ├── unit/                   # unit-тести
+│   ├── integration/            # інтеграційні тести
+│   ├── conftest.py             # спільні фікстури
+│   └── test_app.py             # тести запуску та OpenAPI
+├── utils/                      # допоміжні функції
+├── alembic.ini                 # конфігурація Alembic
+├── Containerfile               # Docker-образ
+├── docker-compose.yml          # app, PostgreSQL, pgAdmin
+├── main.py                     # точка входу FastAPI
+└── pyproject.toml              # залежності Poetry і конфіг pytest
 ```
 
 Додаткова документація:
 
-- [docs/README-DEV.md](docs/README-DEV.md) - довідник розробника
-- [auth/README.md](auth/README.md) - налаштування авторизації та JWT
-- [docs/diagram.mmd](docs/diagram.mmd) - схема БД
-- [docs/scenarios/README.md](docs/scenarios/README.md) - Gherkin-сценарії
-- [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) - внесок команди та PR
+- [README-DEV.md](docs/README-DEV.md) - довідник розробника
+- [README.md](auth/README.md) - налаштування авторизації та JWT
+- [diagram.mmd](docs/diagram.mmd) - схема БД
+- [scenarios/README.md](docs/scenarios/README.md) - Gherkin-сценарії
+- [CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) - внесок команди та PR
