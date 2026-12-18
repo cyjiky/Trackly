@@ -2,7 +2,6 @@ erDiagram
   USERS ||--o{ HABITS : "creates"
   USERS ||--o{ TASKS : "creates"
   USERS ||--o{ TASKS : "assigned_to"
-  USERS ||--o{ WORKSPACES : "owns"
   USERS ||--o{ TASK_CATEGORIES : "owns"
   USERS ||--o{ HABITS_CATEGORIES : "owns"
   USERS ||--o{ WORKSPACE_MEMBERS : "participates_as"
@@ -11,7 +10,9 @@ erDiagram
   WORKSPACES |o--o{ TASKS : "contains"
   WORKSPACES |o--o{ TASK_CATEGORIES : "contains"
 
-  HABITS ||--|{ HABIT_COMPLETIONS : "tracks"
+  HABITS ||--o{ HABIT_COMPLETIONS : "tracks"
+  HABITS ||--o{ HABIT_WEEKDAYS : "scheduled_on"
+  WEEKDAYS ||--o{ HABIT_WEEKDAYS : "used_by"
   TASK_CATEGORIES |o--o{ TASKS : "classifies"
   HABITS_CATEGORIES |o--o{ HABITS : "classifies"
 
@@ -33,7 +34,6 @@ erDiagram
     int category_id FK
     string name 
     text description
-    int[] frequency_days "ISO days: [1, 2, 3, 4, 5, 6, 7]"
     string timezone
     string status "ACTIVE | PAUSED | ARCHIVED | DRAFT | DROPPED | FAILED"
     date start_day 
@@ -43,10 +43,19 @@ erDiagram
     timestamp deleted_at
   }
 
+  WEEKDAYS {
+    int weekday PK "ISO: 1 = Monday ... 7 = Sunday"
+    string name
+  }
+
+  HABIT_WEEKDAYS {
+    int habit_id PK,FK
+    int weekday PK,FK
+  }
+
   HABIT_COMPLETIONS {
     int id PK
     int habit_id FK
-    date local_timestamp
     int actual_value
     timestamp completed_at
     text note 
@@ -93,7 +102,6 @@ erDiagram
 
   WORKSPACES {
     int id PK
-    int owner_id FK
     string name 
     text description 
     string status "ACTIVE | ARCHIVED | SUSPENDED"
@@ -105,7 +113,7 @@ erDiagram
   WORKSPACE_MEMBERS {
     int user_id PK,FK
     int workspace_id PK,FK
-    string role "ADMIN | OWNER | MEMBER | GUEST"
+    string role "ADMIN | OWNER | MEMBER | GUEST (one OWNER per workspace)"
     string status "ACTIVE | INVITED | DEACTIVATED | ARCHIVED"
     timestamp joined_at
   }

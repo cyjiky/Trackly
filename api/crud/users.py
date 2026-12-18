@@ -3,6 +3,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.utils.password import hash_password, validate_password
+from core.exceptions import NotFoundError
 from core.models import User
 from api.dtos import (
     UserCreateDTO,
@@ -18,7 +19,7 @@ async def create_user(
     password = data.pop("password")
     user = User(**data, password_hash=hash_password(password))
     session.add(user)
-    await session.commit()
+    await session.flush()
     await session.refresh(user)
     return user
 
@@ -28,6 +29,16 @@ async def get_user(
     user_id: int,
 ) -> User | None:
     return await session.get(User, user_id)
+
+
+async def get_user_or_404(
+    session: AsyncSession,
+    user_id: int,
+) -> User:
+    user = await get_user(session, user_id)
+    if user is None:
+        raise NotFoundError(resource_id=user_id, resource="User")
+    return user
 
 
 async def get_user_by_email(
@@ -84,7 +95,7 @@ async def update_user(
         user.password_hash = hash_password(password)
     for name, val in update_data.items():
         setattr(user, name, val)
-    await session.commit()
+    await session.flush()
     await session.refresh(user)
     return user
 
@@ -93,12 +104,13 @@ async def delete_user(
     user: User,
 ) -> None:
     await session.delete(user)
-    await session.commit()
+    await session.flush()
 
 
 __all__ = (
     'create_user',
     'get_user',
+    'get_user_or_404',
     'get_user_by_email',
     'get_user_by_nickname',
     'authenticate_user',

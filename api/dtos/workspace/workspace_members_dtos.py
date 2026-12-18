@@ -7,8 +7,7 @@ from ..base import BaseDTO
 WorkspaceStatus = Literal["ACTIVE", "INVITED", "DEACTIVATED", "ARCHIVED"]
 Workspacerole = Literal["ADMIN", "OWNER", "MEMBER", "GUEST"]
 class WorkspaceMembersBase(BaseModel):
-    user_id: int | None = None
-    workspace_id: int | None = None
+    user_id: int
     role: Workspacerole
     status: WorkspaceStatus
 

@@ -54,7 +54,6 @@ def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         headers=exc.headers,
     )
 
-
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     # Covers FastAPI's own 404/405 plus any HTTPException still left in code
     level = logging.ERROR if exc.status_code >= 500 else logging.INFO
@@ -108,7 +107,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     errors = jsonable_encoder(exc.errors())
     logger.info(f"{request.method} {request.url.path} -> 422 Validation failed | errors: {errors}")
     return _get_error_response(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         message="Request validation failed",
         details={"errors": errors},
     )

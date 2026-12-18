@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.path_params import IdPath
 from auth.utils import jwt_utils as auth_utils
 from core.config import settings
-from core.exceptions import NotFoundError, UnauthorizedError
+from core.exceptions import UnauthorizedError
 from core.models import User, Task, TaskCategory, db_helper
 from .crud import (
     users as users_crud,
@@ -77,33 +77,24 @@ async def user_by_id(
     user_id: IdPath,
     session: SessionDependency,
 ) -> User:
-    user = await users_crud.get_user(session=session, user_id=user_id)
-    if user is not None:
-        return user
-    raise NotFoundError(resource_id=user_id, resource="User")
+    return await users_crud.get_user_or_404(session=session, user_id=user_id)
 
 
 async def task_by_id(
     task_id: IdPath,
     session: SessionDependency,
 ) -> Task:
-    task = await tasks_crud.get_task(session=session, task_id=task_id)
-    if task is not None:
-        return task
-    raise NotFoundError(resource_id=task_id, resource="Task")
+    return await tasks_crud.get_task_or_404(session=session, task_id=task_id)
 
 
 async def task_category_by_id(
     category_id: IdPath,
     session: SessionDependency,
 ) -> TaskCategory:
-    category = await tasks_category_crud.get_task_category(
+    return await tasks_category_crud.get_task_category_or_404(
         session=session,
         task_category_id=category_id,
     )
-    if category is not None:
-        return category
-    raise NotFoundError(resource_id=category_id, resource="TaskCategory")
 
 
 ValidatedAuthUser = Annotated[User, Depends(validate_auth_user)]
