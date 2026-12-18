@@ -78,10 +78,10 @@ class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
     # Rows of habit_weekdays. Replacing this list deletes the old rows
     # and inserts the new ones (delete-orphan).
     weekdays: Mapped[list["HabitWeekday"]] = relationship(
-        "HabitWeekdays",
+        "HabitWeekday",
         cascade="all, delete-orphan",
         passive_deletes=True,
-        order_by="HabitWeekdays.weekday",
+        order_by="HabitWeekday.weekday",
     )
 
     @property
