@@ -13,6 +13,7 @@ from api.pagination import PaginationParams
 from core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from core.models import Workspace, WorkspaceMembers
 from utils import utc_now
+from . import users as users_crud
 
 # The owner is the member with role OWNER (there is no workspaces.owner_id).
 MANAGER_ROLES = ("OWNER", "ADMIN")
@@ -188,6 +189,7 @@ async def add_workspace_member(
 
     if member.role == "OWNER":
         raise ForbiddenError(reason="A workspace has exactly one OWNER")
+    await users_crud.get_user_or_404(session, member.user_id)
     if await get_membership(session, workspace_id, member.user_id) is not None:
         raise ConflictError(reason="User is already a member of this workspace")
 

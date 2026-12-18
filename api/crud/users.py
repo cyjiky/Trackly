@@ -3,6 +3,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.utils.password import hash_password, validate_password
+from core.exceptions import NotFoundError
 from core.models import User
 from api.dtos import (
     UserCreateDTO,
@@ -28,6 +29,16 @@ async def get_user(
     user_id: int,
 ) -> User | None:
     return await session.get(User, user_id)
+
+
+async def get_user_or_404(
+    session: AsyncSession,
+    user_id: int,
+) -> User:
+    user = await get_user(session, user_id)
+    if user is None:
+        raise NotFoundError(resource_id=user_id, resource="User")
+    return user
 
 
 async def get_user_by_email(
@@ -99,6 +110,7 @@ async def delete_user(
 __all__ = (
     'create_user',
     'get_user',
+    'get_user_or_404',
     'get_user_by_email',
     'get_user_by_nickname',
     'authenticate_user',

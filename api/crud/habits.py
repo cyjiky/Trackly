@@ -50,7 +50,7 @@ async def get_habit_or_404(
             Habits.deleted_at.is_(None),
         )
     )
-    if habit is None:
+    if habit is None or habit.creator_id != user_id:
         raise NotFoundError(resource_id=habit_id, resource="Habit")
     return habit
 

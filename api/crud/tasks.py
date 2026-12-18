@@ -2,12 +2,39 @@ from typing import Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.exceptions import NotFoundError
 from core.models import Task
 from api.dtos import (
     TaskCreateDTO,
     TaskUpdateDTO,
 )
 from utils import utc_now
+from . import (
+    tasks_category as tasks_category_crud,
+    users as users_crud,
+    workspaces as workspaces_crud,
+)
+
+
+async def check_task_references(
+    session: AsyncSession,
+    user_id: int,
+    data: dict,
+) -> None:
+    """404 if an id in the task's data points to nothing.
+
+    The workspace must also be one the current user is a member of.
+    """
+    if data.get("assignee_id") is not None:
+        await users_crud.get_user_or_404(session, data["assignee_id"])
+    if data.get("workspace_id") is not None:
+        await workspaces_crud.get_workspace_or_404(
+            session, data["workspace_id"], user_id
+        )
+    if data.get("category_id") is not None:
+        await tasks_category_crud.get_task_category_or_404(
+            session, data["category_id"]
+        )
 
 
 async def create_task(
@@ -15,7 +42,10 @@ async def create_task(
     user_id: int,
     task_in: TaskCreateDTO,
 ) -> Task:
-    task = Task(**task_in.model_dump(), creator_id=user_id)
+    data = task_in.model_dump()
+    await check_task_references(session, user_id, data)
+
+    task = Task(**data, creator_id=user_id)
     session.add(task)
     await session.flush()
     await session.refresh(task)
@@ -31,6 +61,16 @@ async def get_task(
     if not include_deleted:
         stmt = stmt.where(Task.deleted_at.is_(None))
     return await session.scalar(stmt)
+
+
+async def get_task_or_404(
+    session: AsyncSession,
+    task_id: int,
+) -> Task:
+    task = await get_task(session, task_id)
+    if task is None:
+        raise NotFoundError(resource_id=task_id, resource="Task")
+    return task
 
 
 async def get_tasks(
@@ -51,6 +91,7 @@ async def get_tasks(
 
 async def update_task(
     session: AsyncSession,
+    user_id: int,
     task: Task,
     task_update: TaskUpdateDTO,
     partial: bool = False,
@@ -58,6 +99,7 @@ async def update_task(
     update_data = task_update.model_dump(exclude_unset=partial)
     if not update_data:
         return task
+    await check_task_references(session, user_id, update_data)
     for name, val in update_data.items():
         setattr(task, name, val)
     await session.flush()
@@ -80,6 +122,7 @@ async def delete_task(
 __all__ = (
     'create_task',
     'get_task',
+    'get_task_or_404',
     'get_tasks',
     'update_task',
     'delete_task',
