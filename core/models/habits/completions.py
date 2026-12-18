@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
@@ -11,7 +11,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from utils import utc_now
 
@@ -57,3 +57,8 @@ class HabitCompletions(Base, IntIdMixin):
         "Habits",
         back_populates="completions",
     )
+
+    # Not stored (3NF): the day of completed_at in the habit's timezone.
+    # Computed by Postgres when a query asks for it with
+    # with_expression(HabitCompletions.local_timestamp, ...); None otherwise.
+    local_timestamp: Mapped[date | None] = query_expression()

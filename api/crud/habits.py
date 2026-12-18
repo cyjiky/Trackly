@@ -1,9 +1,9 @@
 from datetime import date
 from typing import Sequence
 
-from sqlalchemy import select, update
+from sqlalchemy import Date, Select, cast, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, with_expression
 
 from api.dtos import (
     HabitCategoryCreateDTO,
@@ -21,6 +21,23 @@ from core.models import HabitCompletions, Habits, HabitsCategories, HabitWeekday
 from utils import utc_now
 
 # ---------- Helpers ----------
+
+# Day of completed_at in the habit's timezone, computed by Postgres.
+# habit_completions has no local_timestamp column (3NF): it follows from
+# completed_at and habits.timezone.
+COMPLETION_LOCAL_DATE = cast(
+    func.timezone(Habits.timezone, HabitCompletions.completed_at), Date
+)
+
+
+def _completions_select() -> Select[tuple[HabitCompletions]]:
+    """Completions joined to their habit, with local_timestamp filled in."""
+    return (
+        select(HabitCompletions)
+        .join(Habits, Habits.id == HabitCompletions.habit_id)
+        .options(with_expression(HabitCompletions.local_timestamp, COMPLETION_LOCAL_DATE))
+    )
+
 
 
 async def get_category_or_404(
@@ -221,18 +238,23 @@ async def get_completions(
 ) -> Sequence[HabitCompletions]:
     await get_habit_or_404(session, habit_id, user_id)
 
-    stmt = select(HabitCompletions).where(HabitCompletions.habit_id == habit_id)
+    stmt = _completions_select().where(HabitCompletions.habit_id == habit_id)
+    # Both bounds inclusive, on the day in the habit's timezone
     if date_from is not None:
-        stmt = stmt.where(HabitCompletions.local_timestamp >= date_from)
+        stmt = stmt.where(COMPLETION_LOCAL_DATE >= date_from)
     if date_to is not None:
-        stmt = stmt.where(HabitCompletions.local_timestamp <= date_to)
+        stmt = stmt.where(COMPLETION_LOCAL_DATE <= date_to)
     if completion_status is not None:
         stmt = stmt.where(HabitCompletions.status == completion_status)
 
     result = await session.scalars(
-        stmt.order_by(HabitCompletions.local_timestamp.desc())
+        stmt.order_by(
+            HabitCompletions.completed_at.desc().nulls_last(),
+            HabitCompletions.id.desc(),
+        )
         .offset(pagination.offset)
         .limit(pagination.limit)
+        .execution_options(populate_existing=True)
     )
     return result.all()
 
@@ -245,7 +267,13 @@ async def create_completion(
     db_completion = HabitCompletions(**completion.model_dump(exclude_none=True))
     session.add(db_completion)
     await session.flush()
-    return db_completion
+
+    # Load it back so Postgres fills in completed_at and local_timestamp
+    return await session.scalar(
+        _completions_select()
+        .where(HabitCompletions.id == db_completion.id)
+        .execution_options(populate_existing=True)
+    )
 
 
 async def delete_completion(
