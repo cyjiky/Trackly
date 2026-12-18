@@ -5,6 +5,8 @@ from ..base import Base
 
 
 class HabitWeekday(Base):
+    __tablename__ = "habit_weekdays"
+
     habit_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey("habits.id", ondelete="CASCADE"),

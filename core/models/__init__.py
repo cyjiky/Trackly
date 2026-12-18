@@ -10,6 +10,7 @@ __all__ = (
     "Workspace",
     "WorkspaceMembers",
     "HabitWeekday",
+    "Weekdays",
 )
 
 from .db_helper import db_helper
@@ -18,3 +19,4 @@ from .users import User
 from .tasks import Task, TaskCategory
 from .habits import Habits, HabitCompletions, HabitsCategories, HabitWeekday
 from .workspace import Workspace, WorkspaceMembers
+from .weekdays import Weekdays
