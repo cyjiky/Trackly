@@ -57,7 +57,7 @@ async def update_user(
     current_user_id: CurrentUserId,
     user_update: UserUpdateDTO,
 ) -> UserResponseDTO:
-    user = await users_crud.get_user(session, user_id=current_user_id)
+    user = await users_crud.get_user_or_404(session, user_id=current_user_id)
     return await users_crud.update_user(
         session=session,
         user=user,
@@ -74,5 +74,5 @@ async def delete_user(
     session: SessionDependency,
     current_user_id: CurrentUserId,
 ) -> None:
-    user = await users_crud.get_user(session, user_id=current_user_id)
+    user = await users_crud.get_user_or_404(session, user_id=current_user_id)
     await users_crud.delete_user(session=session, user=user)

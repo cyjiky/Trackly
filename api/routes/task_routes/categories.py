@@ -80,6 +80,7 @@ async def update_task_category(
         raise ForbiddenError(reason="Only the category creator can modify it")
     return await crud.update_task_category(
         session=session,
+        user_id=user_id,
         task_category=task_category,
         task_category_update=task_category_update,
         partial=True,

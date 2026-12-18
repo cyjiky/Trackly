@@ -16,11 +16,12 @@ from api.dtos import (
 )
 from api.pagination import PaginationParams
 from core.exceptions import NotFoundError
-from core.models import HabitCompletions, Habits, HabitsCategories
+from core.models import HabitCompletions, Habits, HabitsCategories, HabitWeekday
+
 from utils import utc_now
 
-
 # ---------- Helpers ----------
+
 
 async def get_category_or_404(
     session: AsyncSession, category_id: int, user_id: int
@@ -36,21 +37,23 @@ async def get_category_or_404(
         raise NotFoundError(resource_id=category_id, resource="HabitCategory")
     return category
 
+
 async def get_habit_or_404(
     session: AsyncSession, habit_id: int, user_id: int
 ) -> Habits:
     habit = await session.scalar(
         select(Habits)
-        .options(selectinload(Habits.category))
+        .options(selectinload(Habits.category), selectinload(Habits.weekdays))
         .where(
             Habits.id == habit_id,
             Habits.creator_id == user_id,
             Habits.deleted_at.is_(None),
         )
     )
-    if habit is None:
+    if habit is None or habit.creator_id != user_id:
         raise NotFoundError(resource_id=habit_id, resource="Habit")
     return habit
+
 
 async def get_completion_or_404(
     session: AsyncSession, completion_id: int, user_id: int
@@ -68,7 +71,9 @@ async def get_completion_or_404(
         raise NotFoundError(resource_id=completion_id, resource="HabitCompletion")
     return completion
 
+
 # ---------- Categories ----------
+
 
 async def get_categories(
     session: AsyncSession, user_id: int, pagination: PaginationParams
@@ -85,13 +90,15 @@ async def get_categories(
     )
     return result.all()
 
+
 async def create_category(
     session: AsyncSession, user_id: int, category: HabitCategoryCreateDTO
 ) -> HabitsCategories:
     db_category = HabitsCategories(**category.model_dump(), user_id=user_id)
     session.add(db_category)
-    await session.commit()
+    await session.flush()
     return db_category
+
 
 async def update_category(
     session: AsyncSession,
@@ -99,31 +106,27 @@ async def update_category(
     category_id: int,
     category: HabitCategoryUpdateDTO,
 ) -> HabitsCategories:
-    db_category = await get_category_or_404(
-        session, category_id, user_id
-    )
+    db_category = await get_category_or_404(session, category_id, user_id)
     for field, value in category.model_dump(exclude_unset=True).items():
         setattr(db_category, field, value)
     db_category.updated_at = utc_now()
-    await session.commit()
+    await session.flush()
     return db_category
+
 
 async def delete_category(
     session: AsyncSession, user_id: int, category_id: int
 ) -> None:
     """Soft delete the category and detach it from its habits."""
-    db_category = await get_category_or_404(
-        session, category_id, user_id
-    )
+    db_category = await get_category_or_404(session, category_id, user_id)
     db_category.deleted_at = utc_now()
     await session.execute(
-        update(Habits)
-        .where(Habits.category_id == category_id)
-        .values(category_id=None)
+        update(Habits).where(Habits.category_id == category_id).values(category_id=None)
     )
-    await session.commit()
+
 
 # ---------- Habits ----------
+
 
 async def get_habits(
     session: AsyncSession,
@@ -134,7 +137,7 @@ async def get_habits(
 ) -> Sequence[Habits]:
     stmt = (
         select(Habits)
-        .options(selectinload(Habits.category))
+        .options(selectinload(Habits.category), selectinload(Habits.weekdays))
         .where(Habits.creator_id == user_id, Habits.deleted_at.is_(None))
     )
     if habit_status is not None:
@@ -143,52 +146,69 @@ async def get_habits(
         stmt = stmt.where(Habits.category_id == category_id)
 
     result = await session.scalars(
-        stmt.order_by(Habits.id)
-        .offset(pagination.offset)
-        .limit(pagination.limit)
+        stmt.order_by(Habits.id).offset(pagination.offset).limit(pagination.limit)
     )
     return result.all()
+
 
 async def create_habit(
     session: AsyncSession, user_id: int, habit: HabitCreateDTO
 ) -> Habits:
     if habit.category_id is not None:
-        await get_category_or_404(
-            session, habit.category_id, user_id
-        )
+        await get_category_or_404(session, habit.category_id, user_id)
 
-    db_habit = Habits(**habit.model_dump(), creator_id=user_id)
+    habit_dict = habit.model_dump(exclude={"frequency_days"})
+    db_habit = Habits(**habit_dict, creator_id=user_id)
+
+    # Attach the days through the relationship: on flush SQLAlchemy inserts
+    # the habit first, then the habit_weekdays rows with its new id.
+    db_habit.weekdays = [
+        HabitWeekday(weekday=weekday) for weekday in sorted(habit.frequency_days)
+    ]
+
     session.add(db_habit)
-    await session.commit()
+    await session.flush()
     await session.refresh(db_habit, ["category"])
     return db_habit
 
-@staticmethod
+
 async def update_habit(
     session: AsyncSession, user_id: int, habit_id: int, habit: HabitUpdateDTO
 ) -> Habits:
     db_habit = await get_habit_or_404(session, habit_id, user_id)
     data = habit.model_dump(exclude_unset=True)
     if data.get("category_id") is not None:
-        await get_category_or_404(
-            session, data["category_id"], user_id
-        )
+        await get_category_or_404(session, data["category_id"], user_id)
+
+    # frequency_days is not a column of habits anymore: it lives in
+    # habit_weekdays, so take it out before copying the other fields.
+    frequency_days = data.pop("frequency_days", None)
 
     for field, value in data.items():
         setattr(db_habit, field, value)
     db_habit.updated_at = utc_now()
-    await session.commit()
+
+    if frequency_days is not None:
+        # Replace the old schedule: the old rows are deleted, new ones inserted.
+        # Relationsips will take care of deleting habit_weekdays that will become unused
+        db_habit.weekdays = [
+            HabitWeekday(weekday=weekday) for weekday in sorted(frequency_days)
+        ]
+
+    await session.flush()
     await session.refresh(db_habit, ["category"])
     return db_habit
 
-async def delete_habit(
-    session: AsyncSession, user_id: int, habit_id: int
-) -> None:
+
+async def delete_habit(session: AsyncSession, user_id: int, habit_id: int) -> None:
     db_habit = await get_habit_or_404(session, habit_id, user_id)
     db_habit.deleted_at = utc_now()
-    await session.commit()
+
+    # since we use soft deletion, we don't need to remove habits_weekdays entries
+
 
 # ---------- Completions ----------
+
 
 async def get_completions(
     session: AsyncSession,
@@ -201,9 +221,7 @@ async def get_completions(
 ) -> Sequence[HabitCompletions]:
     await get_habit_or_404(session, habit_id, user_id)
 
-    stmt = select(HabitCompletions).where(
-        HabitCompletions.habit_id == habit_id
-    )
+    stmt = select(HabitCompletions).where(HabitCompletions.habit_id == habit_id)
     if date_from is not None:
         stmt = stmt.where(HabitCompletions.local_timestamp >= date_from)
     if date_to is not None:
@@ -218,41 +236,40 @@ async def get_completions(
     )
     return result.all()
 
+
 async def create_completion(
     session: AsyncSession, user_id: int, completion: HabitCompletionCreateDTO
 ) -> HabitCompletions:
     await get_habit_or_404(session, completion.habit_id, user_id)
 
-    db_completion = HabitCompletions(
-        **completion.model_dump(exclude_none=True)
-    )
+    db_completion = HabitCompletions(**completion.model_dump(exclude_none=True))
     session.add(db_completion)
-    await session.commit()
+    await session.flush()
     return db_completion
+
 
 async def delete_completion(
     session: AsyncSession, user_id: int, completion_id: int
 ) -> None:
     """Hard delete."""
-    db_completion = await get_completion_or_404(
-        session, completion_id, user_id
-    )
+    db_completion = await get_completion_or_404(session, completion_id, user_id)
     await session.delete(db_completion)
-    await session.commit()
+    await session.flush()
+
 
 __all__ = (
-    'get_category_or_404',
-    'get_habit_or_404',
-    'get_completion_or_404',
-    'get_categories',
-    'create_category',
-    'update_category',
-    'delete_category',
-    'get_habits',
-    'create_habit',
-    'update_habit',
-    'delete_habit',
-    'get_completions',
-    'create_completion',
-    'delete_completion',
+    "get_category_or_404",
+    "get_habit_or_404",
+    "get_completion_or_404",
+    "get_categories",
+    "create_category",
+    "update_category",
+    "delete_category",
+    "get_habits",
+    "create_habit",
+    "update_habit",
+    "delete_habit",
+    "get_completions",
+    "create_completion",
+    "delete_completion",
 )

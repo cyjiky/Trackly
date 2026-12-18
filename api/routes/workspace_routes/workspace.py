@@ -93,3 +93,5 @@ async def delete_workspace(
     user_id=user_id,
     workspace_id=workspace_id,
     )
+
+__all__ = ["router"]

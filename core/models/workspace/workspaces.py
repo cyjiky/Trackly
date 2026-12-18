@@ -32,11 +32,6 @@ class Workspace(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base
         ),
     )
 
-    owner_id: Mapped[int] = mapped_column(
-        BigInteger,
-        ForeignKey('users.id', ondelete='CASCADE'),
-        # nullabe=False
-    )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(TEXT, nullable=True)
     status: Mapped[WorkspaceStatus] = mapped_column(
@@ -46,10 +41,6 @@ class Workspace(IntIdMixin, CreatedAtMixin, UpdatedAtMixin, DeletedAtMixin, Base
         nullable=False
     )
 
-    owner: Mapped['User'] = relationship(
-        'User',
-        foreign_keys=[owner_id]
-    )
     tasks: Mapped['Task'] = relationship(
         'Task', 
         back_populates='workspace'
