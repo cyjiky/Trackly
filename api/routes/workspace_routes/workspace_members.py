@@ -1,19 +1,14 @@
-from typing import List 
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Annotated, List, Literal
 
-from core.models import db_helper
-from api.dtos import (
-    WorkspaceMembersCreateDTO, 
-    WorkspaceMembersUpdateDTO, 
-    WorkspaceMembersResponseDTO
-)
-
-from typing import Annotated, Literal
-from fastapi import Query, status
+from fastapi import APIRouter, Query, status
 
 from api.crud import workspaces as workspaces_crud
-from api.dependencies import CurrentUserId
+from api.dependencies import CurrentUserId, SessionDependency
+from api.dtos import (
+    WorkspaceMembersCreateDTO,
+    WorkspaceMembersResponseDTO,
+    WorkspaceMembersUpdateDTO,
+)
 from api.pagination import PaginationDependency
 from api.path_params import IdPath
 
@@ -28,10 +23,10 @@ router = APIRouter()
     response_model=List[WorkspaceMembersResponseDTO],
 )
 async def get_workspace_members(
+    session: SessionDependency,
     user_id: CurrentUserId,
     workspace_id: IdPath,
     pagination: PaginationDependency,
-    session: AsyncSession = Depends(db_helper.session_getter),
     role: Annotated[WorkspaceRole | None, Query()] = None,
     member_status: Annotated[
         WorkspaceMemberStatus | None, Query(alias="status")
@@ -52,10 +47,10 @@ async def get_workspace_members(
     response_model=WorkspaceMembersResponseDTO,
 )
 async def get_workspace_member(
+    session: SessionDependency,
     user_id: CurrentUserId,
     workspace_id: IdPath,
     member_user_id: IdPath,
-    session: AsyncSession = Depends(db_helper.session_getter),
 ):
     return await workspaces_crud.get_workspace_member(
         session=session,
@@ -71,10 +66,10 @@ async def get_workspace_member(
     status_code=status.HTTP_201_CREATED,
 )
 async def add_workspace_member(
+    session: SessionDependency,
     user_id: CurrentUserId,
     workspace_id: IdPath,
     member: WorkspaceMembersCreateDTO,
-    session: AsyncSession = Depends(db_helper.session_getter),
 ):
     return await workspaces_crud.add_workspace_member(
         session=session,
@@ -89,11 +84,11 @@ async def add_workspace_member(
     response_model=WorkspaceMembersResponseDTO,
 )
 async def update_workspace_member(
+    session: SessionDependency,
     user_id: CurrentUserId,
     workspace_id: IdPath,
     member_user_id: IdPath,
     member: WorkspaceMembersUpdateDTO,
-    session: AsyncSession = Depends(db_helper.session_getter),
 ):
     return await workspaces_crud.update_workspace_member(
         session=session,
@@ -109,10 +104,10 @@ async def update_workspace_member(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_workspace_member(
+    session: SessionDependency,
     user_id: CurrentUserId,
     workspace_id: IdPath,
     member_user_id: IdPath,
-    session: AsyncSession = Depends(db_helper.session_getter),
 ):
     await workspaces_crud.delete_workspace_member(
         session=session,

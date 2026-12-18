@@ -4,11 +4,7 @@ from fastapi import APIRouter, Query, status
 
 from api.crud import workspaces as workspaces_crud
 from api.dependencies import CurrentUserId, SessionDependency
-from api.dtos import (
-    WorkspaceCreateDTO,
-    WorkspaceResponseDTO,
-    WorkspaceUpdateDTO,
-)
+from api.dtos import WorkspaceCreateDTO, WorkspaceResponseDTO, WorkspaceUpdateDTO
 from api.pagination import PaginationDependency
 from api.path_params import IdPath
 
@@ -89,9 +85,10 @@ async def delete_workspace(
     workspace_id: IdPath,
 ):
     await workspaces_crud.delete_workspace(
-    session=session,
-    user_id=user_id,
-    workspace_id=workspace_id,
+        session=session,
+        user_id=user_id,
+        workspace_id=workspace_id,
     )
+
 
 __all__ = ["router"]

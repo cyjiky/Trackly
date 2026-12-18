@@ -12,15 +12,15 @@ class WorkspaceMembersBase(BaseModel):
     status: WorkspaceStatus
 
 class WorkspaceMembersCreateDTO(WorkspaceMembersBase):
-    # workspace_id comes from the URL
-    role: Workspacerole = "MEMBER"
-    status: WorkspaceStatus = "ACTIVE"
+    user_id: int
+    role: Workspacerole
+    status: WorkspaceStatus
 
 class WorkspaceMembersUpdateDTO(BaseModel):
     role: Workspacerole | None = None
     status: WorkspaceStatus | None = None
 
 class WorkspaceMembersResponseDTO(WorkspaceMembersBase, BaseDTO):
-    # workspace_members has a composite key and no id/created_at/deleted_at
+    user_id: int
     workspace_id: int
     joined_at: datetime

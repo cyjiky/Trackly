@@ -10,6 +10,5 @@ router.include_router(
 )
 
 router.include_router(
-    workspace_members_router, 
-    prefix='/members'
+    workspace_members_router
 )
