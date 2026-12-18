@@ -1,117 +1,278 @@
+"""Shared fixtures: tests run against a real Postgres test database.
+
+The test database URL is read from ``APP_CONFIG__TEST_DB__URL`` (environment
+first, then ``.env``). The database is created if missing, its schema is
+rebuilt from the models once per run, and every table is truncated (with
+identities restarted) before each test, so ids always start at 1.
+
+The app gets a fresh ``AsyncSession`` per request, exactly like
+``db_helper.session_getter`` in production; tests use their own session
+(``db_session`` / ``session``) to seed and inspect data.
+"""
+
+import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from dotenv import dotenv_values
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import URL, event, make_url, text
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
-# Fallback DB URL when running tests without a local .env file
-if not Path(".env").exists():
-    os.environ.setdefault(
-        "APP_CONFIG__DB__URL", "postgresql+asyncpg://test:test@localhost:5432/test"
-    )
+BASE_DIR = Path(__file__).resolve().parent.parent
+_DOTENV = dotenv_values(BASE_DIR / ".env")
+_DEFAULT_TEST_DB_URL = "postgresql+asyncpg://test:test@localhost:5434/trackly-test"
 
-from auth import hash_password, issue_jwt
-from core.config import settings
-from core.models import Task, TaskCategory, User, db_helper
-from main import app
-from utils import utc_now
+
+def _env(name: str) -> str | None:
+    return os.environ.get(name) or _DOTENV.get(name)
+
+
+def _resolve_test_db_url() -> URL:
+    url = make_url(_env("APP_CONFIG__TEST_DB__URL") or _DEFAULT_TEST_DB_URL)
+
+    # Every table is dropped and truncated during the run: never touch the main DB
+    main_url = _env("APP_CONFIG__DB__URL")
+    if main_url:
+        main = make_url(main_url)
+        if (main.host, main.port, main.database) == (url.host, url.port, url.database):
+            raise pytest.UsageError(
+                "APP_CONFIG__TEST_DB__URL points at the main database "
+                f"{url.database!r}; use a separate test database."
+            )
+    if "test" not in (url.database or "").lower():
+        raise pytest.UsageError(
+            f"Refusing to run tests on database {url.database!r}: "
+            "its name must contain 'test'."
+        )
+    return url
+
+
+TEST_DB_URL = _resolve_test_db_url()
+
+# Point the app's own settings at the test DB before they are imported, so
+# nothing in the test process can reach the main database by accident.
+os.environ["APP_CONFIG__DB__URL"] = TEST_DB_URL.render_as_string(hide_password=False)
+
+from auth import hash_password, issue_jwt  # noqa: E402
+from core.config import settings  # noqa: E402
+from core.models import (  # noqa: E402
+    Base,
+    HabitCompletions,
+    Habits,
+    HabitsCategories,
+    Task,
+    TaskCategory,
+    User,
+    Workspace,
+    db_helper,
+)
+from main import app  # noqa: E402
 
 AUTH_URL = f"{settings.api.prefix}{settings.api.auth}"
 USERS_URL = f"{settings.api.prefix}{settings.api.users}/"
 TASKS_URL = f"{settings.api.prefix}{settings.api.tasks}/"
 TASK_CATEGORIES_URL = f"{settings.api.prefix}{settings.api.tasks}/category/"
+HABITS_URL = f"{settings.api.prefix}{settings.api.habits}/"
+HABIT_CATEGORIES_URL = f"{settings.api.prefix}{settings.api.habits}/category"
+HABIT_COMPLETIONS_URL = f"{settings.api.prefix}{settings.api.habits}/completion"
+
+_ALL_TABLES = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
 
 
-class _ScalarResult:
-    """Minimal stand-in for SQLAlchemy ScalarResult returned by session.scalars()."""
-
-    def __init__(self, items: list[Any]) -> None:
-        self._items = items
-
-    def all(self) -> list[Any]:
-        return list(self._items)
+# ---------- Database lifecycle ----------
 
 
-class MockAsyncSession:
-    """Minimal in-memory replacement for SQLAlchemy AsyncSession.
+async def _prepare_test_database() -> None:
+    """Create the test database if needed and rebuild its schema from the models."""
+    admin_engine = create_async_engine(
+        TEST_DB_URL.set(database="postgres"),
+        poolclass=NullPool,
+        isolation_level="AUTOCOMMIT",
+    )
+    try:
+        async with admin_engine.connect() as conn:
+            exists = await conn.scalar(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                {"name": TEST_DB_URL.database},
+            )
+            if not exists:
+                quoted = TEST_DB_URL.database.replace('"', '""')
+                await conn.execute(text(f'CREATE DATABASE "{quoted}"'))
+    finally:
+        await admin_engine.dispose()
 
-    Allows real CRUD functions, dependencies, JWT auth, Pydantic DTOs, and error
-    handlers to execute end-to-end through a single dependency override.
-    """
+    engine = create_async_engine(TEST_DB_URL, poolclass=NullPool)
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
+    finally:
+        await engine.dispose()
 
+
+@pytest.fixture(scope="session")
+def _test_database() -> None:
+    """Once per run, and only if some test needs the database."""
+    asyncio.run(_prepare_test_database())
+
+
+@pytest_asyncio.fixture
+async def db_engine(_test_database: None) -> AsyncIterator[AsyncEngine]:
+    # NullPool: pytest-asyncio gives each test its own event loop, and asyncpg
+    # connections cannot be reused across loops.
+    engine = create_async_engine(TEST_DB_URL, poolclass=NullPool, hide_parameters=True)
+    async with engine.begin() as conn:
+        await conn.execute(text(f"TRUNCATE TABLE {_ALL_TABLES} RESTART IDENTITY CASCADE"))
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+def session_factory(db_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    # Same options as db_helper.session_factory
+    return async_sessionmaker(bind=db_engine, autoflush=False, expire_on_commit=False)
+
+
+@pytest_asyncio.fixture
+async def db_session(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncSession]:
+    """The test's own session, for seeding data and checking results."""
+    async with session_factory() as session:
+        yield session
+
+
+@pytest.fixture
+def session(db_session: AsyncSession) -> AsyncSession:
+    """Old name of ``db_session``, kept so existing tests keep working."""
+    return db_session
+
+
+@pytest_asyncio.fixture
+async def client_fastAPI(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Async test client; every request gets its own session on the test DB."""
+
+    async def _override_session() -> AsyncIterator[AsyncSession]:
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[db_helper.session_getter] = _override_session
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            yield client
+    finally:
+        app.dependency_overrides.clear()
+
+
+# ---------- Commit counting ----------
+
+
+class CommitCounter:
     def __init__(self) -> None:
-        self._tables: dict[type[Any], dict[int, Any]] = {
-            User: {},
-            Task: {},
-            TaskCategory: {},
-        }
-        self._next_ids: dict[type[Any], int] = {
-            User: 1,
-            Task: 1,
-            TaskCategory: 1,
-        }
-        self._pending_add: list[Any] = []
-        self._pending_delete: list[Any] = []
-        self.commit_count = 0
+        self.count = 0
 
-    def _insert(self, instance: Any) -> Any:
-        model = type(instance)
-        table = self._tables[model]
-        now = utc_now()
-        if getattr(instance, "id", None) is None:
-            instance.id = self._next_ids[model]
-            self._next_ids[model] += 1
-        if getattr(instance, "created_at", None) is None:
-            instance.created_at = now
-        if getattr(instance, "updated_at", None) is None:
-            instance.updated_at = now
-        if hasattr(model, "deleted_at") and not hasattr(instance, "deleted_at"):
-            instance.deleted_at = None
-        table[instance.id] = instance
-        return instance
+    def _on_commit(self, session: Session) -> None:
+        self.count += 1
 
-    def seed_user(
-        self,
-        *,
-        nickname: str = "alice_dev",
-        email: str = "alice@example.com",
-        password: str = "strongpassword123",
-        name: str | None = "Alice",
-        phone_number: str | None = "+380991112233",
-        timezone: str = "Europe/Kyiv",
-    ) -> User:
-        user = User(
+
+@contextmanager
+def count_commits() -> Iterator[CommitCounter]:
+    """Count commits made by any session (test or app) inside the block.
+
+    with count_commits() as commits:
+        await tasks_crud.update_task(...)
+    assert commits.count == 1
+    """
+    counter = CommitCounter()
+    event.listen(Session, "after_commit", counter._on_commit)
+    try:
+        yield counter
+    finally:
+        event.remove(Session, "after_commit", counter._on_commit)
+
+
+# ---------- Seeding helpers ----------
+
+
+async def _save[T](session: AsyncSession, instance: T) -> T:
+    session.add(instance)
+    await session.commit()
+    return instance
+
+
+async def seed_user(
+    session: AsyncSession,
+    *,
+    nickname: str = "alice_dev",
+    email: str = "alice@example.com",
+    password: str = "strongpassword123",
+    name: str | None = "Alice",
+    phone_number: str | None = "+380991112233",
+    timezone: str = "Europe/Kyiv",
+) -> User:
+    return await _save(
+        session,
+        User(
             name=name,
             nickname=nickname,
             phone_number=phone_number,
             email=email,
             timezone=timezone,
             password_hash=hash_password(password),
-        )
-        return self._insert(user)
+        ),
+    )
 
-    def seed_task(
-        self,
-        *,
-        creator_id: int,
-        name: str = "Write unit tests",
-        description: str | None = "Cover task endpoints",
-        assignee_id: int | None = None,
-        workspace_id: int | None = None,
-        category_id: int | None = None,
-        timezone: str = "Etc/UTC",
-        status: str = "OPEN",
-        priority: int | None = 1,
-        deadline: Any = None,
-        deleted_at: Any = None,
-    ) -> Task:
-        task = Task(
+
+async def seed_workspace(
+    session: AsyncSession,
+    *,
+    owner_id: int,
+    name: str = "Team",
+    description: str | None = None,
+    status: str = "ACTIVE",
+) -> Workspace:
+    return await _save(
+        session,
+        Workspace(owner_id=owner_id, name=name, description=description, status=status),
+    )
+
+
+async def seed_task(
+    session: AsyncSession,
+    *,
+    creator_id: int,
+    name: str = "Write unit tests",
+    description: str | None = "Cover task endpoints",
+    assignee_id: int | None = None,
+    workspace_id: int | None = None,
+    category_id: int | None = None,
+    timezone: str = "Etc/UTC",
+    status: str = "OPEN",
+    priority: int | None = 1,
+    deadline: datetime | None = None,
+    deleted_at: datetime | None = None,
+) -> Task:
+    return await _save(
+        session,
+        Task(
             creator_id=creator_id,
             assignee_id=assignee_id,
             workspace_id=workspace_id,
@@ -123,136 +284,98 @@ class MockAsyncSession:
             priority=priority,
             deadline=deadline,
             deleted_at=deleted_at,
-        )
-        return self._insert(task)
+        ),
+    )
 
-    def seed_task_category(
-        self,
-        *,
-        creator_id: int,
-        name: str = "Work",
-        color: str = "#f8f8f8",
-        workspace_id: int | None = None,
-        deleted_at: Any = None,
-    ) -> TaskCategory:
-        category = TaskCategory(
+
+async def seed_task_category(
+    session: AsyncSession,
+    *,
+    creator_id: int,
+    name: str = "Work",
+    color: str = "#f8f8f8",
+    workspace_id: int | None = None,
+    deleted_at: datetime | None = None,
+) -> TaskCategory:
+    return await _save(
+        session,
+        TaskCategory(
             creator_id=creator_id,
             workspace_id=workspace_id,
             name=name,
             color=color,
             deleted_at=deleted_at,
-        )
-        return self._insert(category)
+        ),
+    )
 
-    def _raise_unique_violation(self, constraint_name: str) -> None:
-        pg_err = Exception(constraint_name)
-        pg_err.constraint_name = constraint_name
-        orig = Exception(
-            f"duplicate key value violates unique constraint {constraint_name}"
-        )
-        orig.sqlstate = "23505"
-        orig.__cause__ = pg_err
-        raise IntegrityError("INSERT INTO users ...", {}, orig)
 
-    def _check_user_unique_constraints(self, candidate: User) -> None:
-        for existing in self._tables[User].values():
-            if existing.id == candidate.id:
-                continue
-            if existing.email == candidate.email:
-                self._raise_unique_violation("uq_users_email")
-            if existing.nickname == candidate.nickname:
-                self._raise_unique_violation("uq_users_nickname")
-            if (
-                candidate.phone_number
-                and existing.phone_number == candidate.phone_number
-            ):
-                self._raise_unique_violation("uq_users_phone_number")
+async def seed_habit_category(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    name: str = "Health",
+    color: str = "#fff9e2",
+    deleted_at: datetime | None = None,
+) -> HabitsCategories:
+    return await _save(
+        session,
+        HabitsCategories(user_id=user_id, name=name, color=color, deleted_at=deleted_at),
+    )
 
-    def _query_rows(self, stmt: Any) -> list[Any]:
-        entity = stmt.column_descriptions[0]["entity"]
-        compiled = stmt.compile()
-        sql = str(compiled)
-        params = compiled.params
-        rows = [self._tables[entity][oid] for oid in sorted(self._tables[entity])]
 
-        if entity is User:
-            email_val = next(
-                (v for k, v in params.items() if k.startswith("email")), None
-            )
-            nickname_val = next(
-                (v for k, v in params.items() if k.startswith("nickname")), None
-            )
-            if email_val is not None or nickname_val is not None:
-                rows = [
-                    u
-                    for u in rows
-                    if (email_val is not None and u.email == email_val)
-                    or (nickname_val is not None and u.nickname == nickname_val)
-                ]
-        else:
-            id_val = next((v for k, v in params.items() if k.startswith("id")), None)
-            creator_val = next(
-                (v for k, v in params.items() if k.startswith("creator_id")), None
-            )
-            workspace_val = next(
-                (v for k, v in params.items() if k.startswith("workspace_id")), None
-            )
-            if id_val is not None:
-                rows = [r for r in rows if r.id == id_val]
-            if creator_val is not None:
-                rows = [r for r in rows if r.creator_id == creator_val]
-            if workspace_val is not None:
-                rows = [r for r in rows if r.workspace_id == workspace_val]
-            if "deleted_at IS NULL" in sql:
-                rows = [r for r in rows if r.deleted_at is None]
+async def seed_habit(
+    session: AsyncSession,
+    *,
+    creator_id: int,
+    name: str = "Morning run",
+    description: str | None = "5 km before work",
+    category_id: int | None = None,
+    timezone: str = "Etc/UTC",
+    frequency_days: list[int] | None = None,
+    status: str = "ACTIVE",
+    start_day: date | None = None,
+    end_day: date | None = None,
+    deleted_at: datetime | None = None,
+) -> Habits:
+    return await _save(
+        session,
+        Habits(
+            creator_id=creator_id,
+            name=name,
+            description=description,
+            category_id=category_id,
+            timezone=timezone,
+            frequency_days=frequency_days or [1, 2, 3, 4, 5, 6, 7],
+            status=status,
+            start_day=start_day,
+            end_day=end_day,
+            deleted_at=deleted_at,
+        ),
+    )
 
-        offset = getattr(stmt, "_offset", None) or 0
-        limit = getattr(stmt, "_limit", None)
-        rows = rows[offset:]
-        if limit is not None:
-            rows = rows[:limit]
-        return rows
 
-    def add(self, instance: Any) -> None:
-        self._pending_add.append(instance)
+async def seed_habit_completion(
+    session: AsyncSession,
+    *,
+    habit_id: int,
+    local_timestamp: date = date(2026, 12, 1),
+    status: str = "COMPLETED",
+    actual_value: int | None = None,
+    note: str | None = None,
+) -> HabitCompletions:
+    return await _save(
+        session,
+        HabitCompletions(
+            habit_id=habit_id,
+            local_timestamp=local_timestamp,
+            status=status,
+            actual_value=actual_value,
+            note=note,
+        ),
+    )
 
-    async def get(self, model: type[Any], ident: int) -> Any | None:
-        return self._tables[model].get(ident)
 
-    async def scalar(self, stmt: Any) -> Any | None:
-        rows = self._query_rows(stmt)
-        return rows[0] if rows else None
-
-    async def scalars(self, stmt: Any) -> _ScalarResult:
-        return _ScalarResult(self._query_rows(stmt))
-
-    async def delete(self, instance: Any) -> None:
-        self._pending_delete.append(instance)
-
-    async def commit(self) -> None:
-        now = utc_now()
-        try:
-            for item in self._pending_add:
-                if isinstance(item, User):
-                    self._check_user_unique_constraints(item)
-            for user in self._tables[User].values():
-                self._check_user_unique_constraints(user)
-
-            for item in self._pending_add:
-                self._insert(item)
-                item.updated_at = now
-
-            for item in self._pending_delete:
-                self._tables[type(item)].pop(item.id, None)
-
-            self.commit_count += 1
-        finally:
-            self._pending_add.clear()
-            self._pending_delete.clear()
-
-    async def refresh(self, instance: Any) -> None:
-        if getattr(instance, "updated_at", None) is None:
-            instance.updated_at = utc_now()
+# ---------- Auth ----------
 
 
 def auth_headers(user: User) -> dict[str, str]:
@@ -293,28 +416,12 @@ def jwt_test_keys(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
         settings.auth_jwt.public_key_path = orig_public
 
 
-@pytest.fixture
-def db_mock() -> Iterator[MockAsyncSession]:
-    yield MockAsyncSession()
+# ---------- Data fixtures ----------
 
 
 @pytest_asyncio.fixture
-async def client_fastAPI(db_mock: MockAsyncSession) -> AsyncIterator[httpx.AsyncClient]:
-    """Async test client whose endpoints receive the mocked AsyncSession."""
-
-    async def _override_session() -> AsyncIterator[MockAsyncSession]:
-        yield db_mock
-
-    app.dependency_overrides[db_helper.session_getter] = _override_session
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        yield client
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def seeded_user(db_mock: MockAsyncSession) -> User:
-    return db_mock.seed_user()
+async def seeded_user(db_session: AsyncSession) -> User:
+    return await seed_user(db_session)
 
 
 @pytest.fixture
@@ -322,9 +429,10 @@ def auth_user_headers(seeded_user: User) -> dict[str, str]:
     return auth_headers(seeded_user)
 
 
-@pytest.fixture
-def other_user(db_mock: MockAsyncSession) -> User:
-    return db_mock.seed_user(
+@pytest_asyncio.fixture
+async def other_user(db_session: AsyncSession) -> User:
+    return await seed_user(
+        db_session,
         nickname="bob_dev",
         email="bob@example.com",
         name="Bob",
@@ -337,11 +445,31 @@ def other_user_headers(other_user: User) -> dict[str, str]:
     return auth_headers(other_user)
 
 
-@pytest.fixture
-def seeded_task(db_mock: MockAsyncSession, seeded_user: User) -> Task:
-    return db_mock.seed_task(creator_id=seeded_user.id)
+@pytest_asyncio.fixture
+async def seeded_workspace(db_session: AsyncSession, seeded_user: User) -> Workspace:
+    return await seed_workspace(db_session, owner_id=seeded_user.id)
 
 
-@pytest.fixture
-def seeded_category(db_mock: MockAsyncSession, seeded_user: User) -> TaskCategory:
-    return db_mock.seed_task_category(creator_id=seeded_user.id)
+@pytest_asyncio.fixture
+async def seeded_task(db_session: AsyncSession, seeded_user: User) -> Task:
+    return await seed_task(db_session, creator_id=seeded_user.id)
+
+
+@pytest_asyncio.fixture
+async def seeded_category(db_session: AsyncSession, seeded_user: User) -> TaskCategory:
+    return await seed_task_category(db_session, creator_id=seeded_user.id)
+
+
+@pytest_asyncio.fixture
+async def seeded_habit_category(db_session: AsyncSession, seeded_user: User) -> HabitsCategories:
+    return await seed_habit_category(db_session, user_id=seeded_user.id)
+
+
+@pytest_asyncio.fixture
+async def seeded_habit(db_session: AsyncSession, seeded_user: User) -> Habits:
+    return await seed_habit(db_session, creator_id=seeded_user.id)
+
+
+@pytest_asyncio.fixture
+async def seeded_completion(db_session: AsyncSession, seeded_habit: Habits) -> HabitCompletions:
+    return await seed_habit_completion(db_session, habit_id=seeded_habit.id)

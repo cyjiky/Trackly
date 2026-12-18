@@ -4,7 +4,8 @@ import httpx
 import pytest
 
 from core.models import Task, User
-from conftest import TASKS_URL, MockAsyncSession
+from conftest import TASKS_URL, count_commits, seed_task
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ---------- Auth guard ----------
 
@@ -117,15 +118,15 @@ async def test_create_task_validation_bounds(
 
 @pytest.mark.asyncio
 async def test_get_tasks_filter_and_pagination(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     seeded_user: User,
     other_user: User,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
-    db_mock.seed_task(creator_id=seeded_user.id, name="Alice 1")
-    db_mock.seed_task(creator_id=other_user.id, name="Bob 1")
-    db_mock.seed_task(creator_id=seeded_user.id, name="Alice 2")
+    await seed_task(session, creator_id=seeded_user.id, name="Alice 1")
+    await seed_task(session, creator_id=other_user.id, name="Bob 1")
+    await seed_task(session, creator_id=seeded_user.id, name="Alice 2")
 
     all_resp = await client_fastAPI.get(TASKS_URL, headers=auth_user_headers)
     assert all_resp.status_code == 200
@@ -214,16 +215,16 @@ async def test_get_task_by_id_invalid_path_param(
 
 @pytest.mark.asyncio
 async def test_update_task_partial(
-    db_mock: MockAsyncSession,
     seeded_task: Task,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
-    response = await client_fastAPI.patch(
-        f"{TASKS_URL}{seeded_task.id}/",
-        json={"name": "Updated task", "status": "DONE", "priority": 5},
-        headers=auth_user_headers,
-    )
+    with count_commits() as commits:
+        response = await client_fastAPI.patch(
+            f"{TASKS_URL}{seeded_task.id}/",
+            json={"name": "Updated task", "status": "DONE", "priority": 5},
+            headers=auth_user_headers,
+        )
 
     assert response.status_code == 200
     data = response.json()
@@ -231,7 +232,7 @@ async def test_update_task_partial(
     assert data["status"] == "DONE"
     assert data["priority"] == 5
     assert data["description"] == seeded_task.description
-    assert db_mock.commit_count == 1
+    assert commits.count == 1
 
 
 @pytest.mark.asyncio
@@ -289,7 +290,7 @@ async def test_update_task_validation_errors(
 
 @pytest.mark.asyncio
 async def test_delete_task_soft(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     seeded_task: Task,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
@@ -301,8 +302,10 @@ async def test_delete_task_soft(
 
     assert response.status_code == 204
     assert response.content == b""
+    # The app changed the row through its own session: reload our copy
+    await session.refresh(seeded_task)
     assert seeded_task.deleted_at is not None
-    assert await db_mock.get(Task, seeded_task.id) is seeded_task
+    assert await session.get(Task, seeded_task.id) is seeded_task
 
     after = await client_fastAPI.get(
         f"{TASKS_URL}{seeded_task.id}/",
@@ -313,7 +316,7 @@ async def test_delete_task_soft(
 
 @pytest.mark.asyncio
 async def test_delete_task_hard(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     seeded_task: Task,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
@@ -325,7 +328,7 @@ async def test_delete_task_hard(
     )
 
     assert response.status_code == 204
-    assert await db_mock.get(Task, seeded_task.id) is None
+    assert await session.get(Task, seeded_task.id, populate_existing=True) is None
 
 
 @pytest.mark.asyncio

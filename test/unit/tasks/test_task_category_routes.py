@@ -3,8 +3,9 @@ from typing import Any
 import httpx
 import pytest
 
-from core.models import TaskCategory, User
-from conftest import TASK_CATEGORIES_URL, MockAsyncSession
+from core.models import TaskCategory, User, Workspace
+from conftest import TASK_CATEGORIES_URL, count_commits, seed_task_category, seed_workspace
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ---------- Auth guard ----------
 
@@ -36,10 +37,11 @@ async def test_task_category_routes_require_auth(
 @pytest.mark.asyncio
 async def test_create_task_category_success(
     seeded_user: User,
+    seeded_workspace: Workspace,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
-    payload = {"name": "Backend", "color": "#2563EB", "workspace_id": 3}
+    payload = {"name": "Backend", "color": "#2563EB", "workspace_id": seeded_workspace.id}
 
     response = await client_fastAPI.post(
         TASK_CATEGORIES_URL,
@@ -53,7 +55,7 @@ async def test_create_task_category_success(
     assert data["creator_id"] == seeded_user.id
     assert data["name"] == "Backend"
     assert data["color"] == "#2563EB"
-    assert data["workspace_id"] == 3
+    assert data["workspace_id"] == seeded_workspace.id
 
 
 @pytest.mark.asyncio
@@ -105,15 +107,17 @@ async def test_create_task_category_validation_bounds(
 
 @pytest.mark.asyncio
 async def test_get_task_categories_filters_and_pagination(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     seeded_user: User,
     other_user: User,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
-    db_mock.seed_task_category(creator_id=seeded_user.id, name="Cat 1", workspace_id=10)
-    db_mock.seed_task_category(creator_id=other_user.id, name="Cat 2", workspace_id=10)
-    db_mock.seed_task_category(creator_id=seeded_user.id, name="Cat 3", workspace_id=20)
+    ws1 = await seed_workspace(session, owner_id=seeded_user.id, name="WS 1")
+    ws2 = await seed_workspace(session, owner_id=seeded_user.id, name="WS 2")
+    await seed_task_category(session, creator_id=seeded_user.id, name="Cat 1", workspace_id=ws1.id)
+    await seed_task_category(session, creator_id=other_user.id, name="Cat 2", workspace_id=ws1.id)
+    await seed_task_category(session, creator_id=seeded_user.id, name="Cat 3", workspace_id=ws2.id)
 
     # Also verifies /api/tasks/category/ is not shadowed by /api/tasks/{task_id}/
     all_resp = await client_fastAPI.get(TASK_CATEGORIES_URL, headers=auth_user_headers)
@@ -130,7 +134,7 @@ async def test_get_task_categories_filters_and_pagination(
 
     by_workspace = await client_fastAPI.get(
         TASK_CATEGORIES_URL,
-        params={"workspace_id": 10},
+        params={"workspace_id": ws1.id},
         headers=auth_user_headers,
     )
     assert by_workspace.status_code == 200
@@ -214,22 +218,22 @@ async def test_get_task_category_by_id_invalid_path_param(
 
 @pytest.mark.asyncio
 async def test_update_task_category_partial(
-    db_mock: MockAsyncSession,
     seeded_category: TaskCategory,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
-    response = await client_fastAPI.patch(
-        f"{TASK_CATEGORIES_URL}{seeded_category.id}/",
-        json={"name": "Renamed", "color": "#00AA55"},
-        headers=auth_user_headers,
-    )
+    with count_commits() as commits:
+        response = await client_fastAPI.patch(
+            f"{TASK_CATEGORIES_URL}{seeded_category.id}/",
+            json={"name": "Renamed", "color": "#00AA55"},
+            headers=auth_user_headers,
+        )
 
     assert response.status_code == 200
     data = response.json()
     assert data["name"] == "Renamed"
     assert data["color"] == "#00AA55"
-    assert db_mock.commit_count == 1
+    assert commits.count == 1
 
 
 @pytest.mark.asyncio
@@ -287,7 +291,7 @@ async def test_update_task_category_validation_errors(
 
 @pytest.mark.asyncio
 async def test_delete_task_category_success(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     seeded_category: TaskCategory,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
@@ -299,7 +303,10 @@ async def test_delete_task_category_success(
 
     assert response.status_code == 204
     assert response.content == b""
-    assert await db_mock.get(TaskCategory, seeded_category.id) is None
+    assert (
+        await session.get(TaskCategory, seeded_category.id, populate_existing=True)
+        is None
+    )
 
     after = await client_fastAPI.get(
         f"{TASK_CATEGORIES_URL}{seeded_category.id}/",
@@ -310,7 +317,7 @@ async def test_delete_task_category_success(
 
 @pytest.mark.asyncio
 async def test_delete_task_category_forbidden_for_other_user(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     seeded_category: TaskCategory,
     other_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
@@ -320,7 +327,7 @@ async def test_delete_task_category_forbidden_for_other_user(
         headers=other_user_headers,
     )
     assert response.status_code == 403
-    assert await db_mock.get(TaskCategory, seeded_category.id) is seeded_category
+    assert await session.get(TaskCategory, seeded_category.id) is seeded_category
 
 
 @pytest.mark.asyncio

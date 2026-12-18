@@ -5,15 +5,15 @@ import pytest
 
 from auth import validate_password
 from core.models import User
-from conftest import USERS_URL, MockAsyncSession
-
+from conftest import USERS_URL, count_commits
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ---------- POST /api/users/ ----------
 
 
 @pytest.mark.asyncio
 async def test_create_user(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
     payload = {
@@ -37,7 +37,7 @@ async def test_create_user(
     assert "password" not in data
     assert "password_hash" not in data
 
-    saved = await db_mock.get(User, data["id"])
+    saved = await session.get(User, data["id"])
     assert saved is not None
     assert validate_password(payload["password"], saved.password_hash) is True
 
@@ -159,27 +159,28 @@ async def test_get_user_by_id_invalid_path_param(
 
 @pytest.mark.asyncio
 async def test_update_user_partial(
-    db_mock: MockAsyncSession,
     seeded_user: User,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
-    response = await client_fastAPI.patch(
-        USERS_URL,
-        json={"name": "Alice Updated", "timezone": "UTC"},
-        headers=auth_user_headers,
-    )
+    with count_commits() as commits:
+        response = await client_fastAPI.patch(
+            USERS_URL,
+            json={"name": "Alice Updated", "timezone": "UTC"},
+            headers=auth_user_headers,
+        )
 
     assert response.status_code == 200
     data = response.json()
     assert data["name"] == "Alice Updated"
     assert data["timezone"] == "UTC"
     assert data["email"] == seeded_user.email
-    assert db_mock.commit_count == 1
+    assert commits.count == 1
 
 
 @pytest.mark.asyncio
 async def test_update_user_password_rehashes(
+    session: AsyncSession,
     seeded_user: User,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
@@ -195,6 +196,8 @@ async def test_update_user_password_rehashes(
     assert response.status_code == 200
     assert "password" not in response.json()
     assert "password_hash" not in response.json()
+    # The app changed the row through its own session: reload our copy
+    await session.refresh(seeded_user)
     assert seeded_user.password_hash != old_hash
     assert validate_password("new_password_456", seeded_user.password_hash) is True
     assert validate_password("strongpassword123", seeded_user.password_hash) is False
@@ -227,14 +230,15 @@ async def test_update_user_validation_errors(
 
 @pytest.mark.asyncio
 async def test_delete_user(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     seeded_user: User,
     auth_user_headers: dict[str, str],
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
-    response = await client_fastAPI.delete(USERS_URL, headers=auth_user_headers)
+    with count_commits() as commits:
+        response = await client_fastAPI.delete(USERS_URL, headers=auth_user_headers)
 
     assert response.status_code == 204
     assert response.content == b""
-    assert await db_mock.get(User, seeded_user.id) is None
-    assert db_mock.commit_count == 1
+    assert await session.get(User, seeded_user.id, populate_existing=True) is None
+    assert commits.count == 1

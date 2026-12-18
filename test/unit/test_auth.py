@@ -17,7 +17,8 @@ from auth import (
 )
 from core.exceptions import UnauthorizedError
 from core.models import User
-from conftest import AUTH_URL, USERS_URL, MockAsyncSession, auth_headers
+from conftest import AUTH_URL, USERS_URL, auth_headers
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # ---------- Password hashing ----------
 
@@ -178,13 +179,13 @@ async def test_protected_endpoints_require_valid_token(
 
 @pytest.mark.asyncio
 async def test_token_for_deleted_user_rejected(
-    db_mock: MockAsyncSession,
+    session: AsyncSession,
     seeded_user: User,
     client_fastAPI: httpx.AsyncClient,
 ) -> None:
     headers = auth_headers(seeded_user)
-    await db_mock.delete(seeded_user)
-    await db_mock.commit()
+    await session.delete(seeded_user)
+    await session.commit()
 
     response = await client_fastAPI.get(f"{AUTH_URL}/me", headers=headers)
     assert response.status_code == 401
