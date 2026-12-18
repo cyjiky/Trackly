@@ -2,9 +2,12 @@ from fastapi import APIRouter
 
 from api.crud import olap as crud
 from api.dependencies import CurrentUserId, SessionDependency
-from api.dtos import HabitStatusDistributionDTO, UserTaskLoadOverWorkspaceDTO
-from api.dtos.olap.overdue_tasks_by_assignee import OverdueTasksByAssigneeDTO
-from api.dtos.olap.workspace_task_status_distribution import (
+from api.dtos import (
+    ActiveWorkspaceMemberWithoutTasksDTO, #
+    HabitStatusDistributionDTO, #
+    OverdueTasksByAssigneeDTO, #
+    UserTaskLoadOverWorkspaceDTO, # 
+    WorkspaceMembersAndTasksCountDTO, #
     WorkspaceTaskStatusDistributionDTO,
 )
 
@@ -58,6 +61,34 @@ async def overdue_tasks_by_assignee(
 ):
     results = await crud.overdue_tasks_by_assignee(session, workspace_id, user_id)
     return [OverdueTasksByAssigneeDTO.model_validate(result) for result in results]
+
+
+@router.get(
+    "/workspaceMembersAndTasksCount",
+    response_model=list[WorkspaceMembersAndTasksCountDTO],
+)
+async def workspace_members_and_tasks_count(
+    session: SessionDependency, _: CurrentUserId
+):
+    results = await crud.workspace_members_and_tasks_count(session)
+    return [
+        WorkspaceMembersAndTasksCountDTO.model_validate(result)
+        for result in results
+    ]
+
+
+@router.get(
+    "/activeWorkspaceMembersWithoutTasks",
+    response_model=list[ActiveWorkspaceMemberWithoutTasksDTO],
+)
+async def active_workspace_members_without_tasks(
+    session: SessionDependency, _: CurrentUserId
+):
+    results = await crud.active_workspace_members_without_tasks(session)
+    return [
+        ActiveWorkspaceMemberWithoutTasksDTO.model_validate(result)
+        for result in results
+    ]
 
 
 __all__ = [
