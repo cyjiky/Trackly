@@ -107,7 +107,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     errors = jsonable_encoder(exc.errors())
     logger.info(f"{request.method} {request.url.path} -> 422 Validation failed | errors: {errors}")
     return _get_error_response(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         message="Request validation failed",
         details={"errors": errors},
     )
