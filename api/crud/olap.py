@@ -118,10 +118,52 @@ async def overdue_tasks_by_assignee(
     )
     return (await session.execute(query)).mappings().all()
 
+
+async def workspace_members_and_tasks_count(
+    session: AsyncSession,
+) -> Sequence[RowMapping]:
+    query = text("""
+    SELECT
+        w.id,
+        w.name,
+        COUNT(DISTINCT u.id) AS members_count,
+        COUNT(DISTINCT t.id) AS tasks_count
+    FROM workspaces AS w
+    LEFT JOIN workspace_members AS wm ON w.id = wm.workspace_id
+    LEFT JOIN users AS u ON wm.user_id = u.id
+    LEFT JOIN tasks AS t ON t.creator_id = u.id
+        OR t.assignee_id = u.id
+    GROUP BY w.id, w.name
+    ORDER BY w.id;
+    """)
+    return (await session.execute(query)).mappings().all()
+
+
+async def active_workspace_members_without_tasks(
+    session: AsyncSession,
+) -> Sequence[RowMapping]:
+    query = text("""
+    SELECT
+        w.name AS workspace_name,
+        u.nickname,
+        wm.role
+    FROM workspaces AS w
+    JOIN workspace_members AS wm ON w.id = wm.workspace_id
+    JOIN users AS u ON wm.user_id = u.id
+    LEFT JOIN tasks AS t ON w.id = t.workspace_id
+        AND t.assignee_id = wm.user_id
+    WHERE wm.status = 'ACTIVE' AND t.id IS NULL
+    ORDER BY w.name, u.nickname;
+    """)
+    return (await session.execute(query)).mappings().all()
+
+
 __all__ = (
     'ensure_workspace_member_or_404',
     'habit_completions_status_distribution',
     'user_task_load_over_workspace',
     'workspace_task_status_distribution',
     'overdue_tasks_by_assignee',
+    'workspace_members_and_tasks_count',
+    'active_workspace_members_without_tasks',
 )
