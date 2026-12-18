@@ -54,7 +54,6 @@ def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         headers=exc.headers,
     )
 
-
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     # Covers FastAPI's own 404/405 plus any HTTPException still left in code
     level = logging.ERROR if exc.status_code >= 500 else logging.INFO
