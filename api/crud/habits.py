@@ -90,7 +90,7 @@ async def create_category(
 ) -> HabitsCategories:
     db_category = HabitsCategories(**category.model_dump(), user_id=user_id)
     session.add(db_category)
-    await session.commit()
+    await session.flush()
     return db_category
 
 async def update_category(
@@ -105,7 +105,7 @@ async def update_category(
     for field, value in category.model_dump(exclude_unset=True).items():
         setattr(db_category, field, value)
     db_category.updated_at = utc_now()
-    await session.commit()
+    await session.flush()
     return db_category
 
 async def delete_category(
@@ -121,7 +121,6 @@ async def delete_category(
         .where(Habits.category_id == category_id)
         .values(category_id=None)
     )
-    await session.commit()
 
 # ---------- Habits ----------
 
@@ -159,7 +158,7 @@ async def create_habit(
 
     db_habit = Habits(**habit.model_dump(), creator_id=user_id)
     session.add(db_habit)
-    await session.commit()
+    await session.flush()
     await session.refresh(db_habit, ["category"])
     return db_habit
 
@@ -177,7 +176,7 @@ async def update_habit(
     for field, value in data.items():
         setattr(db_habit, field, value)
     db_habit.updated_at = utc_now()
-    await session.commit()
+    await session.flush()
     await session.refresh(db_habit, ["category"])
     return db_habit
 
@@ -186,7 +185,6 @@ async def delete_habit(
 ) -> None:
     db_habit = await get_habit_or_404(session, habit_id, user_id)
     db_habit.deleted_at = utc_now()
-    await session.commit()
 
 # ---------- Completions ----------
 
@@ -227,7 +225,7 @@ async def create_completion(
         **completion.model_dump(exclude_none=True)
     )
     session.add(db_completion)
-    await session.commit()
+    await session.flush()
     return db_completion
 
 async def delete_completion(
@@ -238,7 +236,7 @@ async def delete_completion(
         session, completion_id, user_id
     )
     await session.delete(db_completion)
-    await session.commit()
+    await session.flush()
 
 __all__ = (
     'get_category_or_404',

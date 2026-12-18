@@ -19,7 +19,7 @@ async def create_task_category(
         creator_id=creator_id,
     )
     session.add(category)
-    await session.commit()
+    await session.flush()
     await session.refresh(category)
     return category
 
@@ -61,7 +61,7 @@ async def update_task_category(
     update_data = task_category_update.model_dump(exclude_unset=partial)
     for name, val in update_data.items():
         setattr(task_category, name, val)
-    await session.commit()
+    await session.flush()
     await session.refresh(task_category)
     return task_category
 
@@ -71,7 +71,7 @@ async def delete_task_category(
     task_category: TaskCategory,
 ) -> None:
     await session.delete(task_category)
-    await session.commit()
+    await session.flush()
 
 
 __all__ = (

@@ -18,7 +18,7 @@ async def create_user(
     password = data.pop("password")
     user = User(**data, password_hash=hash_password(password))
     session.add(user)
-    await session.commit()
+    await session.flush()
     await session.refresh(user)
     return user
 
@@ -84,7 +84,7 @@ async def update_user(
         user.password_hash = hash_password(password)
     for name, val in update_data.items():
         setattr(user, name, val)
-    await session.commit()
+    await session.flush()
     await session.refresh(user)
     return user
 
@@ -93,7 +93,7 @@ async def delete_user(
     user: User,
 ) -> None:
     await session.delete(user)
-    await session.commit()
+    await session.flush()
 
 
 __all__ = (

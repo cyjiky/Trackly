@@ -17,7 +17,7 @@ async def create_task(
 ) -> Task:
     task = Task(**task_in.model_dump(), creator_id=user_id)
     session.add(task)
-    await session.commit()
+    await session.flush()
     await session.refresh(task)
     return task
 
@@ -60,7 +60,7 @@ async def update_task(
         return task
     for name, val in update_data.items():
         setattr(task, name, val)
-    await session.commit()
+    await session.flush()
     await session.refresh(task)
     return task
 
@@ -72,11 +72,9 @@ async def delete_task(
 ) -> None:
     if hard:
         await session.delete(task)
-    else:
-        if task.deleted_at is not None:
-            return
+        await session.flush()
+    elif task.deleted_at is None:
         task.deleted_at = utc_now()
-    await session.commit()
 
 
 __all__ = (
