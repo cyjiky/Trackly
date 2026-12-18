@@ -106,9 +106,17 @@ async def create_workspace(
     session: AsyncSession, user_id: int, workspace: WorkspaceCreateDTO
 ) -> Workspace:
     """Create the workspace and make the current user its OWNER."""
+    # Lock the user row so concurrent requests can't bypass the limit below.
+    await session.scalar(
+        select(User.id).where(User.id == user_id).with_for_update()
+    )
+
     owned_active = await session.scalars(
-        select(Workspace).where(
-            Workspace.owner_id == user_id,
+        select(Workspace)
+        .join(WorkspaceMembers, WorkspaceMembers.workspace_id == Workspace.id)
+        .where(
+            WorkspaceMembers.user_id == user_id,
+            WorkspaceMembers.role == "OWNER",
             Workspace.deleted_at.is_(None),
             Workspace.status == "ACTIVE",
         )
@@ -116,8 +124,7 @@ async def create_workspace(
     if len(owned_active.all()) >= 5:
         raise ConflictError(reason="A user can own at most 5 active workspaces")
 
-    data = workspace.model_dump(exclude={"owner_id"})
-    db_workspace = Workspace(**data, owner_id=user_id)
+    db_workspace = Workspace(**workspace.model_dump())
     session.add(db_workspace)
     await session.flush()
 
@@ -129,7 +136,7 @@ async def create_workspace(
             status="ACTIVE",
         )
     )
-    await session.commit()
+    await session.flush()
     return db_workspace
 
 
@@ -145,7 +152,7 @@ async def update_workspace(
     for field, value in workspace.model_dump(exclude_unset=True).items():
         setattr(db_workspace, field, value)
     db_workspace.updated_at = utc_now()
-    await session.commit()
+    await session.flush()
     return db_workspace
 
 
@@ -171,7 +178,7 @@ async def delete_workspace(
         )
         .values(deleted_at=now)
     )
-    await session.commit()
+    await session.flush()
 
 
 # ---------- Members ----------
@@ -237,7 +244,7 @@ async def add_workspace_member(
         status=member.status,
     )
     session.add(db_member)
-    await session.commit()
+    await session.flush()
     return db_member
 
 
@@ -249,7 +256,7 @@ async def update_workspace_member(
     member: WorkspaceMembersUpdateDTO,
 ) -> WorkspaceMembers:
     """Managers can update members; invitees can accept their invitation."""
-    db_workspace = await get_workspace_or_404(session, workspace_id, user_id)
+    await get_workspace_or_404(session, workspace_id, user_id)
     actor = await get_membership(session, workspace_id, user_id)
     db_member = await get_member_or_404(session, workspace_id, member_user_id)
     data = member.model_dump(exclude_unset=True)
@@ -268,21 +275,23 @@ async def update_workspace_member(
         raise ForbiddenError(reason="The OWNER's membership can't be changed")
 
     if requested_role == "OWNER" and db_member.role != "OWNER":
-        if db_workspace.owner_id != user_id:
-            raise ForbiddenError(reason="Only the OWNER can transfer ownership")
-        previous_owner = await get_membership(
-            session, workspace_id, db_workspace.owner_id
+        owner = await session.scalar(
+            select(WorkspaceMembers).where(
+                WorkspaceMembers.workspace_id == workspace_id,
+                WorkspaceMembers.role == "OWNER",
+            )
         )
-        if previous_owner is not None and previous_owner is not db_member:
-            previous_owner.role = "ADMIN"
-        db_workspace.owner_id = member_user_id
+        if owner is None or owner.user_id != user_id:
+            raise ForbiddenError(reason="Only the OWNER can transfer ownership")
+        owner.role = "ADMIN"
+        await session.flush()  # demote first: only one OWNER per workspace
         db_member.role = "OWNER"
     elif requested_role is not None:
         db_member.role = requested_role
 
     if "status" in data:
         db_member.status = data["status"]
-    await session.commit()
+    await session.flush()
     return db_member
 
 
@@ -297,14 +306,12 @@ async def delete_workspace_member(
     The OWNER can't be removed: delete the workspace instead.
     """
     if member_user_id == user_id:
-        db_workspace = await get_workspace_or_404(session, workspace_id, user_id)
+        await get_workspace_or_404(session, workspace_id, user_id)
     else:
-        db_workspace = await require_role(
-            session, workspace_id, user_id, MANAGER_ROLES
-        )
+        await require_role(session, workspace_id, user_id, MANAGER_ROLES)
 
     db_member = await get_member_or_404(session, workspace_id, member_user_id)
-    if db_member.role == "OWNER" or db_workspace.owner_id == member_user_id:
+    if db_member.role == "OWNER":
         raise ConflictError(reason="The OWNER can't be removed from the workspace")
 
     await session.delete(db_member)
@@ -316,7 +323,7 @@ async def delete_workspace_member(
         )
         .values(assignee_id=None)
     )
-    await session.commit()
+    await session.flush()
 
 
 __all__ = (
