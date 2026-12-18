@@ -1,20 +1,16 @@
-from datetime import date, datetime
+from datetime import date
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
-    ARRAY,
     BigInteger,
     CheckConstraint,
     Date,
-    SMALLINT,
     TEXT,
     VARCHAR,
     ForeignKey,
-    func,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from utils import utc_now
 
 from ..base import Base
 from ..mixins import (
@@ -23,6 +19,11 @@ from ..mixins import (
     IntIdMixin,
     UpdatedAtMixin,
 )
+
+if TYPE_CHECKING:
+    from .categories import HabitsCategories
+    from .completions import HabitCompletions
+
 
 class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
     __table_args__ = (
@@ -75,70 +76,3 @@ class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
-
-
-class HabitCompletions(Base, IntIdMixin):
-    __tablename__ = "habit_completions"
-    __table_args__ = (
-        CheckConstraint(
-            "status IN ('COMPLETED', 'SKIPPED', 'MISSED', 'PARTIALLY_COMPLETED')",
-            name="habit_completions_status_check",
-        ),
-    )
-
-    habit_id: Mapped[int] = mapped_column(
-        BigInteger,
-        ForeignKey("habits.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    completed_at: Mapped[datetime | None] = mapped_column(
-        default=utc_now,
-        server_default=func.now(),
-        nullable=True,
-    )
-    actual_value: Mapped[int | None] = mapped_column(
-        SMALLINT,
-        nullable=True,
-    )
-    note: Mapped[str | None] = mapped_column(TEXT, nullable=True)
-    status: Mapped[str] = mapped_column(
-        VARCHAR(256),
-        default="COMPLETED",
-        server_default=text("'COMPLETED'"),
-        nullable=False,
-    )
-
-    habit: Mapped["Habits"] = relationship(
-        "Habits",
-        back_populates="completions",
-    )
-
-
-class HabitsCategories(
-    Base,
-    IntIdMixin,
-    CreatedAtMixin,
-    DeletedAtMixin,
-    UpdatedAtMixin,
-):
-    __tablename__ = "habits_categories"
-
-    user_id: Mapped[int] = mapped_column(
-        BigInteger,
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    name: Mapped[str] = mapped_column(VARCHAR(256), nullable=False)
-    color: Mapped[str] = mapped_column(
-        VARCHAR(8),
-        default="#fff9e2",
-        server_default=text("'#fff9e2'"),
-        nullable=False,
-    )
-
-    user: Mapped["User"] = relationship("User")
-    habits: Mapped[list["Habits"]] = relationship(
-        "Habits",
-        back_populates="category",
-    )
-
