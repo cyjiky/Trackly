@@ -4,7 +4,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..base import Base
 
 
-class HabitWeekdays(Base):
+class HabitWeekday(Base):
     habit_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey("habits.id", ondelete="CASCADE"),

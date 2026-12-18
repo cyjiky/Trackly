@@ -23,6 +23,7 @@ from ..mixins import (
 if TYPE_CHECKING:
     from .categories import HabitsCategories
     from .completions import HabitCompletions
+    from .habit_weekdays import HabitWeekday
 
 
 class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
@@ -62,9 +63,7 @@ class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
     start_day: Mapped[date | None] = mapped_column(Date, nullable=True)
     end_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 
-    creator: Mapped["User"] = relationship(
-        "User"
-    )
+    creator: Mapped["User"] = relationship("User")
     category: Mapped["HabitsCategories | None"] = relationship(
         "HabitsCategories",
         back_populates="habits",
@@ -76,3 +75,16 @@ class Habits(Base, IntIdMixin, CreatedAtMixin, DeletedAtMixin, UpdatedAtMixin):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    # Rows of habit_weekdays. Replacing this list deletes the old rows
+    # and inserts the new ones (delete-orphan).
+    weekdays: Mapped[list["HabitWeekday"]] = relationship(
+        "HabitWeekdays",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="HabitWeekdays.weekday",
+    )
+
+    @property
+    def frequency_days(self) -> list[int]:
+        """Weekday numbers, e.g. [1, 3, 5], for the API response."""
+        return [habit_weekday.weekday for habit_weekday in self.weekdays]
